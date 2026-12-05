@@ -1,5 +1,5 @@
 'use strict';
-const APP_V='4.2.2';
+const APP_V='4.2.3';
 const $=s=>document.querySelector(s),uid=()=>crypto.randomUUID(),enc=new TextEncoder(),dec=new TextDecoder();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nz=s=>[...String(s||'').normalize('NFC')].map(c=>c.normalize('NFD').replace(/[\u0300-\u036f]/g,'')).join('').toLowerCase();
@@ -318,7 +318,7 @@ Object.assign(act,{
   if(!confirm('Télécharger « '+m.nom+' » (~'+(m.mo/1000).toFixed(2).replace('.',',')+' Go) ? Utilise le Wi-Fi et garde l\'écran allumé.'))return;
   const bar=document.querySelector('.pbar');bar.hidden=false;
   try{await I.installer(m.id,(p,f)=>{const b=$('#iab'),t=$('#iat');if(b)b.style.width=p+'%';if(t)t.textContent=p+' % '+(f?'· '+f.split('/').pop():'')});iaPanel()}
-  catch(x){const t=$('#iat');if(t){t.className='err';t.textContent='Échec : '+x.message}}}});
+  catch(x){const t=$('#iat');if(t){t.className='err';t.textContent='Échec : '+((x&&x.message)||String(x))}}}});
 
 /* ======== V4 : corbeille, déblocage progressif, score, badges, enveloppes, famille, dossier, partage chiffré, bilan ======== */
 let TRASH=[],PULSE=0;

@@ -6,8 +6,8 @@ export const MODELS=[
   note:'Pour tous les téléphones, même anciens. Compatible partout, mais lent et réponses simples.'},
  {id:'q15gpu',nom:'Équilibré — GPU',repo:'onnx-community/Qwen2.5-1.5B-Instruct',dtype:'q4f16',device:'webgpu',mo:1250,gpu:true,
   note:'Téléphones récents avec WebGPU (Android Chrome récent, iPhone sous iOS 26 ou plus). Plus rapide, plus juste.'},
- {id:'q15cpu',nom:'Costaud — CPU',repo:'onnx-community/Qwen2.5-1.5B-Instruct',dtype:'q4',device:'wasm',mo:1800,gpu:false,
-  note:'Sans GPU compatible, avec au moins 6 Go de mémoire. Plus juste que le léger, mais lent.'}];
+ {id:'q15cpu',nom:'Costaud — CPU (expérimental)',repo:'onnx-community/Qwen2.5-1.5B-Instruct',dtype:'q4',device:'wasm',mo:1800,gpu:false,
+  note:'Risque de dépasser la mémoire du navigateur sur téléphone (échec possible). À essayer seulement si les autres ne conviennent pas.'}];
 const KEY='ia';let T,gen;
 export const info=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}};
 export const installe=()=>!!info();
@@ -15,7 +15,7 @@ export async function capacites(){const c={gpu:false,mem:navigator.deviceMemory|
  try{if(navigator.gpu){const a=await navigator.gpu.requestAdapter();c.gpu=!!a}}catch(e){}
  try{const e=await navigator.storage.estimate();c.libre=Math.round(((e.quota||0)-(e.usage||0))/1e6)}catch(e){}
  c.reco=c.gpu&&(c.mem===0||c.mem>=4)&&!c.ios?'q15gpu':c.gpu&&c.ios?'q15gpu':'q05cpu';
- if(!c.gpu&&!c.ios&&c.mem>=6)c.reco='q15cpu';return c}
+ return c}
 export const moteurDispo=async()=>(await import('./packs.js')).dispo('ia');
 async function lib(){if(T)return T;try{T=await import('./vendor/transformers/transformers.js')}catch(e){const r=await fetch('./vendor/transformers/transformers.js').catch(()=>null);const t=r?await r.text().catch(()=>''):'',ext=[...new Set([...t.matchAll(/(?:from|import)\s*\(?\s*["'](https?:\/\/[^"']+)["']/g)].map(m=>m[1]))].slice(0,2).join(' ; ');throw new Error('Moteur illisible ('+(r?'HTTP '+r.status:'introuvable')+(ext?' ; dépendance externe : '+ext:'')+'). '+(e&&e.message?'Détail : '+e.message+'. ':'')+'Désinstalle puis réinstalle l\'IA.')}const e=T.env;
  e.allowLocalModels=false;e.allowRemoteModels=true;e.useBrowserCache=true;
@@ -25,8 +25,8 @@ export async function installer(id,prog){const m=MODELS.find(x=>x.id===id);if(!m
  const P=await import('./packs.js');
  await P.desinstaller('ia');await P.installer('ia',(p,f)=>prog&&prog(Math.round(p/10),'moteur · '+f));T=null;
  const t=await lib(),f={};
- gen=await t.pipeline('text-generation',m.repo,{dtype:m.dtype,device:m.device,progress_callback:p=>{
-  if(p.file&&p.total){f[p.file]=[p.loaded||0,p.total];let l=0;for(const v of Object.values(f))l+=v[0];prog&&prog(10+Math.min(89,Math.round(l/(m.mo*1e6)*90)),p.file)}}});
+ try{gen=await t.pipeline('text-generation',m.repo,{dtype:m.dtype,device:m.device,progress_callback:p=>{
+  if(p.file&&p.total){f[p.file]=[p.loaded||0,p.total];let l=0;for(const v of Object.values(f))l+=v[0];prog&&prog(10+Math.min(89,Math.round(l/(m.mo*1e6)*90)),p.file)}}});}catch(e){gen=null;try{await desinstaller()}catch(x){}throw new Error(explique(e,m))}
  localStorage.setItem(KEY,JSON.stringify({id,at:Date.now()}));prog&&prog(100,'');return m}
 async function pret(){if(gen)return gen;const i=info();if(!i)throw new Error("L'IA n'est pas installée (Réglages).");
  const m=MODELS.find(x=>x.id===i.id),t=await lib();gen=await t.pipeline('text-generation',m.repo,{dtype:m.dtype,device:m.device});return gen}
@@ -34,3 +34,9 @@ export async function demander(messages,max=350){const g=await pret();const o=aw
  const r=o[0].generated_text;return Array.isArray(r)?String(r.at(-1).content||''):String(r)}
 export async function desinstaller(){try{if(gen&&gen.dispose)await gen.dispose()}catch(e){}gen=null;
  for(const k of await caches.keys())if(/transformers|onnx/i.test(k))await caches.delete(k);localStorage.removeItem(KEY)}
+
+/* les erreurs du moteur sont parfois de simples nombres (code mémoire) : on les traduit */
+function explique(e,m){const msg=e&&e.message?e.message:(typeof e==='number'?'code '+e:String(e));
+ if(typeof e==='number'||/memory|alloc|abort|oom|out of/i.test(msg))return 'Mémoire insuffisante pour « '+m.nom+' » ('+msg+'). Le modèle a été retiré pour libérer la place. Essaie « Équilibré — GPU » ou « Léger — CPU ».';
+ if(/webgpu|gpu|adapter/i.test(msg))return 'Le GPU du téléphone refuse ce modèle ('+msg+'). Essaie « Léger — CPU ».';
+ return msg}
