@@ -17,13 +17,13 @@ export async function capacites(){const c={gpu:false,mem:navigator.deviceMemory|
  c.reco=c.gpu&&(c.mem===0||c.mem>=4)&&!c.ios?'q15gpu':c.gpu&&c.ios?'q15gpu':'q05cpu';
  if(!c.gpu&&!c.ios&&c.mem>=6)c.reco='q15cpu';return c}
 export const moteurDispo=async()=>(await import('./packs.js')).dispo('ia');
-async function lib(){if(T)return T;T=await import('./vendor/transformers/transformers.js');const e=T.env;
+async function lib(){if(T)return T;try{T=await import('./vendor/transformers/transformers.js')}catch(e){const r=await fetch('./vendor/transformers/transformers.js').catch(()=>null);throw new Error('Moteur illisible ('+(r?'HTTP '+r.status+', '+(r.headers.get('content-type')||'?'):'introuvable')+'). Désinstalle puis réinstalle l\'IA, ou recharge l\'appli.')}const e=T.env;
  e.allowLocalModels=false;e.allowRemoteModels=true;e.useBrowserCache=true;
- e.backends.onnx.wasm.wasmPaths=new URL('./vendor/transformers/',location.href).href;e.backends.onnx.wasm.numThreads=1;e.backends.onnx.wasm.proxy=false;return T}
+ e.backends.onnx.wasm.wasmPaths=new URL('./vendor/transformers/',import.meta.url).href;e.backends.onnx.wasm.numThreads=1;e.backends.onnx.wasm.proxy=false;return T}
 export async function installer(id,prog){const m=MODELS.find(x=>x.id===id);if(!m)throw new Error('Modèle inconnu');
  if(m.device==='webgpu'&&!(navigator.gpu&&await navigator.gpu.requestAdapter()))throw new Error("Ce téléphone n'a pas de WebGPU : choisis un modèle CPU.");
  const P=await import('./packs.js');
- if(!await P.dispo('ia')){await P.installer('ia',(p,f)=>prog&&prog(Math.round(p/10),'moteur · '+f))}
+ await P.desinstaller('ia');await P.installer('ia',(p,f)=>prog&&prog(Math.round(p/10),'moteur · '+f));T=null;
  const t=await lib(),f={};
  gen=await t.pipeline('text-generation',m.repo,{dtype:m.dtype,device:m.device,progress_callback:p=>{
   if(p.file&&p.total){f[p.file]=[p.loaded||0,p.total];let l=0;for(const v of Object.values(f))l+=v[0];prog&&prog(10+Math.min(89,Math.round(l/(m.mo*1e6)*90)),p.file)}}});

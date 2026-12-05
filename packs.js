@@ -20,13 +20,14 @@ export const PACKS={
   [[J+T+'ort-wasm-simd-threaded.asyncify.wasm'],'vendor/transformers/ort-wasm-simd-threaded.asyncify.wasm',1],
   [[J+T+'ort-wasm-simd-threaded.mjs'],'vendor/transformers/ort-wasm-simd-threaded.mjs',1],
   [[J+T+'ort-wasm-simd-threaded.wasm'],'vendor/transformers/ort-wasm-simd-threaded.wasm',1]]}};
-const U=p=>new URL(p,location.href).href,key=n=>PACKS[n].files.find(f=>!f[2])[1];
+const U=p=>new URL('./'+p,import.meta.url).href,MIME=f=>/\.m?js$/.test(f)?'text/javascript':/\.wasm$/.test(f)?'application/wasm':/\.gz$/.test(f)?'application/gzip':'application/octet-stream',key=n=>PACKS[n].files.find(f=>!f[2])[1];
 export async function dispo(n){try{return!!await(await caches.open(CACHE)).match(U(key(n)))}catch(e){return false}}
 export async function installer(n,prog){const c=await caches.open(CACHE),F=PACKS[n].files;let i=0,ok=0;
  for(const[urls,dest,opt]of F){let done=false,last='';
-  for(const u of urls){try{const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);await c.put(U(dest),r);done=true;break}catch(e){last=e.message}}
+  for(const u of urls){try{const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);await c.put(U(dest),new Response(await r.blob(),{status:200,headers:{'Content-Type':MIME(dest)}}));done=true;break}catch(e){last=e.message}}
   if(done)ok++;else if(!opt){await desinstaller(n);throw new Error('Téléchargement impossible : '+dest.split('/').pop()+' ('+last+')')}
   prog&&prog(Math.round(++i/F.length*100),dest.split('/').pop())}
+ const t=await fetch(U(key(n)));if(!t.ok){await desinstaller(n);throw new Error('Fichier enregistré mais illisible (HTTP '+t.status+'). Recharge la page et réessaie.')}
  return ok}
 export async function desinstaller(n){const c=await caches.open(CACHE),pre=U('vendor/'+(n==='ocr'?'ocr/':'transformers/'));
  for(const k of await c.keys())if(k.url.startsWith(pre))await c.delete(k)}

@@ -1,4 +1,4 @@
-const C='souscle-v4-1',INB='souscle-inbox';
+const C='souscle-v4-2',INB='souscle-inbox';
 const FILES=['./','index.html','app.js','recu.js','ocr.js','ia.js','packs.js','print.css','style.css','manifest.json','icon-192.png','icon-512.png','pdf.min.mjs','pdf.worker.min.mjs'];
 const scope=()=>self.registration.scope;
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
@@ -17,4 +17,4 @@ async function recevoir(req){
 self.addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);
  if(r.method==='POST'&&u.origin===location.origin&&u.pathname.endsWith('/partage')){e.respondWith(recevoir(r));return}
  if(r.method!=='GET'||u.origin!==location.origin)return;
- e.respondWith(caches.match(r).then(h=>h||fetch(r).then(res=>{if(res.ok&&u.pathname.includes('/vendor/')){const cp=res.clone();caches.open(C).then(c=>c.put(r,cp))}return res})))});
+ e.respondWith(caches.match(r,{ignoreVary:true}).then(h=>h||fetch(r).then(res=>{if(res.ok&&u.pathname.includes('/vendor/')){const cp=res.clone();caches.open(C).then(c=>c.put(r,cp))}return res})))});
