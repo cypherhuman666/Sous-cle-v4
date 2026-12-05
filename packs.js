@@ -12,7 +12,7 @@ export const PACKS={
   [[J+'tesseract.js-core@5/tesseract-core-simd-lstm.wasm.js'],'vendor/ocr/core/tesseract-core-simd-lstm.wasm.js'],
   [['https://tessdata.projectnaptha.com/4.0.0_fast/fra.traineddata.gz',J+'@tesseract.js-data/fra@1/4.0.0_fast/fra.traineddata.gz'],'vendor/ocr/fra.traineddata.gz']]},
  ia:{nom:"Moteur de l'IA",mo:60,files:[
-  [[J+T+'transformers.web.min.js',J+T+'transformers.web.js',J+T+'transformers.min.js'],'vendor/transformers/transformers.js'],
+  [[J+T+'transformers.min.js',J+T+'transformers.js',J+T+'transformers.web.min.js',J+T+'transformers.web.js'],'vendor/transformers/transformers.js'],
   /* selon la version, les noms des fichiers ONNX changent : on garde ceux qui existent */
   [[J+T+'ort-wasm-simd-threaded.jsep.mjs'],'vendor/transformers/ort-wasm-simd-threaded.jsep.mjs',1],
   [[J+T+'ort-wasm-simd-threaded.jsep.wasm'],'vendor/transformers/ort-wasm-simd-threaded.jsep.wasm',1],
@@ -24,7 +24,7 @@ const U=p=>new URL('./'+p,import.meta.url).href,MIME=f=>/\.m?js$/.test(f)?'text/
 export async function dispo(n){try{return!!await(await caches.open(CACHE)).match(U(key(n)))}catch(e){return false}}
 export async function installer(n,prog){const c=await caches.open(CACHE),F=PACKS[n].files;let i=0,ok=0;
  for(const[urls,dest,opt]of F){let done=false,last='';
-  for(const u of urls){try{const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);if(/transformers\/transformers\.js$/.test(dest)){const t=await localiser(await r.text(),c,{});await c.put(U(dest),new Response(t,{status:200,headers:{'Content-Type':'text/javascript'}}))}
+  for(const u of urls){try{const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);if(/transformers\/transformers\.js$/.test(dest)){const raw=await r.text(),nu=raw.slice(0,6000).match(/(?:\bfrom|\bimport)\s*\(?\s*["']((?![./]|https?:)[^"']+)["']/);if(nu)throw new Error('variante inutilisable (module externe "'+nu[1]+'")');const t=await localiser(raw,c,{});await c.put(U(dest),new Response(t,{status:200,headers:{'Content-Type':'text/javascript'}}))}
    else await c.put(U(dest),new Response(await r.blob(),{status:200,headers:{'Content-Type':MIME(dest)}}));done=true;break}catch(e){last=e.message}}
   if(done)ok++;else if(!opt){await desinstaller(n);throw new Error('Téléchargement impossible : '+dest.split('/').pop()+' ('+last+')')}
   prog&&prog(Math.round(++i/F.length*100),dest.split('/').pop())}
