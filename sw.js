@@ -1,4 +1,4 @@
-const C='souscle-v4-2',INB='souscle-inbox';
+const C='souscle-v4-3',INB='souscle-inbox';
 const FILES=['./','index.html','app.js','recu.js','ocr.js','ia.js','packs.js','print.css','style.css','manifest.json','icon-192.png','icon-512.png','pdf.min.mjs','pdf.worker.min.mjs'];
 const scope=()=>self.registration.scope;
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));

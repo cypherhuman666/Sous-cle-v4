@@ -17,7 +17,7 @@ export async function capacites(){const c={gpu:false,mem:navigator.deviceMemory|
  c.reco=c.gpu&&(c.mem===0||c.mem>=4)&&!c.ios?'q15gpu':c.gpu&&c.ios?'q15gpu':'q05cpu';
  if(!c.gpu&&!c.ios&&c.mem>=6)c.reco='q15cpu';return c}
 export const moteurDispo=async()=>(await import('./packs.js')).dispo('ia');
-async function lib(){if(T)return T;try{T=await import('./vendor/transformers/transformers.js')}catch(e){const r=await fetch('./vendor/transformers/transformers.js').catch(()=>null);throw new Error('Moteur illisible ('+(r?'HTTP '+r.status+', '+(r.headers.get('content-type')||'?'):'introuvable')+'). Désinstalle puis réinstalle l\'IA, ou recharge l\'appli.')}const e=T.env;
+async function lib(){if(T)return T;try{T=await import('./vendor/transformers/transformers.js')}catch(e){const r=await fetch('./vendor/transformers/transformers.js').catch(()=>null);const t=r?await r.text().catch(()=>''):'',ext=[...new Set([...t.matchAll(/(?:from|import)\s*\(?\s*["'](https?:\/\/[^"']+)["']/g)].map(m=>m[1]))].slice(0,2).join(' ; ');throw new Error('Moteur illisible ('+(r?'HTTP '+r.status:'introuvable')+(ext?' ; dépendance externe : '+ext:'')+'). '+(e&&e.message?'Détail : '+e.message+'. ':'')+'Désinstalle puis réinstalle l\'IA.')}const e=T.env;
  e.allowLocalModels=false;e.allowRemoteModels=true;e.useBrowserCache=true;
  e.backends.onnx.wasm.wasmPaths=new URL('./vendor/transformers/',import.meta.url).href;e.backends.onnx.wasm.numThreads=1;e.backends.onnx.wasm.proxy=false;return T}
 export async function installer(id,prog){const m=MODELS.find(x=>x.id===id);if(!m)throw new Error('Modèle inconnu');
