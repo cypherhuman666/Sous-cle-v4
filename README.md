@@ -14,7 +14,7 @@ Pas de compte, pas de serveur, pas de pistage. Application web installable (PWA)
 - **Corbeille** (30 jours), recherche intelligente, véhicules, assurance habitation
 - **Dossier à imprimer / PDF** (sinistre, location…) et **papiers chiffrés pour un proche**
 - Export agenda (.ics) avec rappels à 30 jours, 7 jours et 1 jour ; image « mon bilan » à partager
-- **Assistant IA local** (option) : chaque action demande confirmation
+- **Assistant IA local** (option) : Qwen 2.5 via wllama (comme l'appli Mémoire), téléchargé une fois ; chaque action demande confirmation
 - Sécurité : CSP stricte, verrouillage automatique, aucune requête réseau hors téléchargement des options
 
 ## Déploiement (GitHub Pages)
@@ -24,7 +24,7 @@ Pas de compte, pas de serveur, pas de pistage. Application web installable (PWA)
 
 ## Options (dans Réglages, un clic chacune)
 - **Lecture des photos** (≈ 20 Mo) : téléchargée une fois, désinstallable par une case.
-- **Assistant IA** : choisis un modèle (≈ 0,8 à 1,8 Go), télécharge-le une fois, désinstalle-le d'une case.
+- **Assistant IA** : choisis un modèle (≈ 0,9 à 2,1 Go), télécharge-le une fois, désinstalle-le d'une case.
 Rien à ajouter à la main sur GitHub : l'appli télécharge ces modules elle-même.
 
 ## Limites connues
@@ -37,3 +37,11 @@ Aucune donnée ne quitte l'appareil. Seule exception, uniquement si tu l'actives
 
 ## Licence
 MIT. Lecture des PDF : [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0). OCR : Tesseract.js (Apache-2.0). IA : Transformers.js (Apache-2.0) ; modèles Qwen2.5 (voir leurs licences).
+
+## Version 4.4.0 — refonte de la lecture des papiers
+- **Lecteur universel de fiches de paie** (`paie.js`) : collecte tous les candidats (net, brut, mois, prélèvement à la source, employeur, 13e mois, participation, titres-restaurant, chèques-vacances, cartes cadeaux…), les fait voter selon le libellé et la zone (haut / bas de page), puis vérifie la cohérence (net ≤ brut…).
+- **Classement automatique** du papier dès la lecture (fiche de paie, impôts, assurance, logement, santé, contrat, facture) : le formulaire se reconfigure tout seul, le fichier est gardé.
+- **IA locale en renfort** : elle ne relit que l'en-tête et le pied de page, seulement pour ce que les règles n'ont pas trouvé ; chaque réponse est contrôlée (un montant, un nom ou une date absent du document est rejeté). Le résultat est rangé dans le post-it ; l'assistant s'appuie ensuite sur les post-it.
+- **Rapport de problème** (`rapport.js`) : journal local des erreurs + « Signaler » sur chaque papier + Réglages → Préparer un rapport. Chiffres masqués par défaut, envoi à la main (Partager / Copier / Enregistrer).
+- **Téléchargement de l'IA** reprenable (morceaux de 16 Mo), écran maintenu allumé, contrôle de taille avant chargement.
+- **Budget** : une fiche par mois, alerte si la dernière fiche est ancienne, fiches sans net signalées, prime/13e mois signalés.
