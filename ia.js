@@ -63,12 +63,14 @@ async function telecharger(m,prog){const c=await caches.open(CM);
 async function blobModele(m){const c=await caches.open(CM),old=await c.match(m.url);if(old)return await old.blob();
  const f=await c.match(m.url+FIN);if(!f)return null;const{n}=await f.json(),bs=[];for(let i=0;i<n;i++){const p=await c.match(m.url+PART+i);if(!p)return null;bs.push(await p.blob())}return new Blob(bs)}
 async function charger(m){if(wl&&wlM===m.id)return wl;if(wl){try{await wl.exit()}catch(e){}wl=wlM=null}
- const B=new URL('./vendor/wllama/',import.meta.url).href,{Wllama}=await import(B+'index.js');
+ const B=new URL('./vendor/wllama/',import.meta.url).href;let mod;try{mod=await import(B+'index.js')}catch(e){/* moteur absent du téléphone (ex. installation interrompue) : on le retélécharge (≈ 5 Mo), le modèle est conservé */
+  const P=await import('./packs.js');await P.installer('ia');try{mod=await import(B+'index.js')}catch(e2){throw new Error('Le moteur de l\'IA est illisible : recharge la page puis réessaie ('+(e2&&e2.message||e2)+')')}}
+ const{Wllama}=mod;
  wl=new Wllama({'single-thread/wllama.wasm':B+'single-thread/wllama.wasm','multi-thread/wllama.wasm':B+'multi-thread/wllama.wasm'});
  const bl=await blobModele(m);if(!bl)throw new Error("Le modèle n'est plus sur le téléphone : réinstalle l'IA.");
  await wl.loadModel([bl],{n_ctx:3072,n_threads:Math.max(2,Math.min(6,(navigator.hardwareConcurrency||4)-2))});wlM=m.id;return wl}
 export async function installer(id,prog){const m=MODELS.find(x=>x.id===id);if(!m)throw new Error('Modèle inconnu');
- const P=await import('./packs.js');await P.desinstaller('ia');await P.installer('ia',(p,f)=>prog&&prog(Math.round(p/10),'moteur · '+f));
+ const P=await import('./packs.js');await P.installer('ia',(p,f)=>prog&&prog(Math.round(p/10),'moteur · '+f));
  try{await telecharger(m,prog);prog&&prog(92,'chargement en mémoire');await charger(m)}
  catch(e){const t=e&&e.message?e.message:String(e),mem=typeof e==='number'||/memory|alloc|abort|oom|out of/i.test(t);
   if(mem){try{await desinstaller()}catch(x){}}else{try{if(wl)await wl.exit()}catch(x){}wl=wlM=null}

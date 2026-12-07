@@ -57,7 +57,7 @@ function pasInfo(T){const re=/(?:impot\s+(?:sur\s+le\s+revenu|preleve\s+a\s+la\s
 /* ---------- éléments variables : 13e mois, participation, primes, titres-restaurant, chèques-vacances, cartes cadeaux… ---------- */
 const EXCL=/(csg|crds|cotisation|cotis\b|cotis\.|contribution|reduction|exoneration|allegement|deductible|plafond|tranche|cumul|\bbase\b|net\s+a\s+payer|net\s+imposable|total\s|retraite|chomage|maladie|famille|vieillesse|accident|apprentissage|fnal|solidarite|forfait\s+social|mutuelle|prevoyance|complementaire|conges?\s+(?:acquis|pris|solde|payes)|rtt\b|heures?\s+(?:payees|travaillees)|part\s+patronale|montant\s+net)/;
 const LEX=[
- ['tr',/titres?[\s-]*restaurant|tickets?[\s-]*(?:resto|restaurant)|cheques?\s+dejeuner|\btr\b\s/],
+ ['tr',/titres?[\s-]*restaurant|tickets?[\s-]*(?:resto|restaurant)|cheques?\s+dejeuner/],
  ['cv',/cheques?[\s-]*vacances|\bancv\b/],
  ['13e mois',/(?:13|treizieme)\s*(?:e|eme|ieme)?\s*mois|prime\s+de\s+13/],
  ['Participation',/\bparticipation\b(?!.*(?:mutuelle|prevoyance|sante|transport|navigo|abonnement|titre|formation|employeur|effort|construction|logement|frais|cotis))/],
@@ -68,18 +68,22 @@ const LEX=[
  ['Indemnité',/indemnite|avantage\s+en\s+nature|remboursement|frais\s+(?:de\s+)?(?:transport|deplacement|repas)|\bpanier\b/]];
 export function extras(text){const out=[],seen=new Set(),res={};
  for(const raw of String(text).split(/\r?\n/)){const l=raw.replace(/\s+/g,' ').trim();if(l.length<4)continue;const n=norm(l);if(EXCL.test(n))continue;
-  for(const[k,re]of LEX){if(!re.test(n))continue;const a=amounts(l);if(!a.length)break;const x=a[a.length-1];
+  for(const[k,re]of LEX){if(!re.test(n))continue;const a=amounts(l);if(!a.length)break;const x=a[a.length-1];if(!x.v)break;
    if(k==='tr'||k==='cv'){if(!res[k])res[k]=String(x.v);break}
    const cut=l.search(/\s\d[\d\s]*[,.]\d/),lab=(cut>3?l.slice(0,cut):l).replace(/[\s.:*|_-]+$/,'').slice(0,42);
    const id=lab+x.v;if(seen.has(id))break;seen.add(id);out.push({k,label:lab||k,v:x.v,neg:x.neg});break}}
  return{list:out.slice(0,8),...res}}
 
-/* ---------- employeur (en-tête) ---------- */
-function employeur(text){const L=String(text).split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).slice(0,14),clean=s=>s.replace(/bulletin\s+de\s+(paie|salaire).*/i,'').replace(/\b(du|periode)\s+\d.*/i,'').replace(/\b\d{1,2}[\/.\-]\d{2,4}\b.*/,'').replace(/[|*_:;,\s]+$/,'').trim();
- for(const l of L){const m=l.match(/^(?:employeur|raison\s+sociale|entreprise|societe|soci[ée]t[ée]|etablissement)\s*:\s*(.{3,60})/i);if(m)return clean(m[1]).slice(0,60)}
- for(const l of L){const n=norm(l);if(/bulletin\s*(de)?\s*(paie|salaire)?\s*\d*\s*\/?\d*$/.test(n)&&n.length<24)continue;
-  if(/(duplicata|conserver|periode|matricule|siret|siren|\bape\b|\bnaf\b|^m(me|r|onsieur|adame)?\b|\bavenue\b|\brue\b|\bboulevard\b|\bchemin\b|^\d)/.test(n))continue;
-  const c=clean(l);if(c.length<3)continue;const letters=(c.match(/[A-Za-zÀ-ÿ]/g)||[]).length;if(letters/c.length<.6)continue;return c.slice(0,60)}
+/* ---------- employeur (en-tête) : prudent — mieux vaut vide que faux (le nom du salarié est aussi en haut) ---------- */
+const PERSONNE=/^\W*(?:[a-z]\s+)?(?:m|mme|mlle|monsieur|madame|mr)\b[\s.]/i,ADRESSE=/\s\d{1,4}\s*(?:bis|ter)?\s+(?:rue|avenue|av\.?|boulevard|bd|chemin|place|allee|impasse|route|quai|cours|zone|za)\b/i;
+function employeur(text){const L=String(text).split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').replace(/^[|\s_.\-—]+/,'').trim()).filter(Boolean).slice(0,16),
+ clean=s=>s.replace(new RegExp(ADRESSE.source+'.*','i'),' ').replace(/bulletin\s+de\s+(paie|salaire).*/i,'').replace(/\b(du|periode)\s+\d.*/i,'').replace(/\b\d{1,2}[\/.\-]\d{2,4}\b.*/,'').replace(/[|*_:;,\s]+$/,'').trim();
+ const ok=c=>{if(c.length<3||c.length>60)return false;const n=norm(c);if(PERSONNE.test(c))return false;if(/(duplicata|conserver|periode|matricule|siret|siren|\bape\b|\bnaf\b|bulletin|emploi|contrat|salaire|statut|coefficient|niveau|designation)/.test(n))return false;
+  const lt=(c.match(/[A-Za-zÀ-ÿ]/g)||[]).length;return lt/c.length>=.7};
+ for(const l of L){const m=l.match(/^(?:employeur|raison\s+sociale|entreprise|societe|soci[ée]t[ée]|etablissement)\s*:\s*(.{3,60})/i);if(m){const c=clean(m[1]);if(ok(c))return c.slice(0,60)}}
+ for(let i=0;i<L.length;i++){if(ADRESSE.test(' '+L[i])||/^\d{1,4}\s*(?:bis|ter)?\s+(?:rue|avenue|boulevard|chemin|place|allee|impasse|route)\b/i.test(L[i])){
+   const here=clean(L[i]);if(ok(here)&&!ADRESSE.test(' '+here))return here.slice(0,60);
+   for(let j=i-1;j>=0&&j>=i-2;j--){const c=clean(L[j]);if(ok(c))return c.slice(0,60)}break}}
  return ''}
 
 /* ---------- l'analyse d'un bulletin ---------- */
@@ -119,7 +123,7 @@ export function analysePaie(text){const raw=String(text||''),T=norm(raw).replace
 
 /* ---------- classement automatique d'un papier ---------- */
 const RULES=[
- ['Fiche de paie',[/bulletin\s+de\s+(?:paie|salaire)/,/net\s+a\s+payer/,/salaire\s+(?:de\s+base|brut)|total\s+brut|brut\s+fiscal/,/cotisations?\s+(?:salariales?|patronales?)|csg|crds/,/convention\s+collective|matricule|n°\s*s\.?s/,/conges?\s+payes|cumuls?/],3,/bulletin\s+de\s+(?:paie|salaire)/],
+ ['Fiche de paie',[/bulletin\s+de\s+(?:paie|salaire)/,/net\s+a\s+payer/,/salaire\s+(?:de\s+base|brut)|total\s+brut|brut\s+fiscal/,/cotisations?\s+(?:salariales?|patronales?)|csg|crds/,/convention\s+collective|matricule|n°\s*s\.?s/,/conges?\s+payes|cumuls?/,/total\s+(?:des\s+)?(?:retenues|cotisations|gains)|avant\s+imp[oô]t|securite\s+sociale|assurance\s+chomage/],3,/bulletin\s+de\s+(?:paie|salaire)/],
  ['Impôts',[/avis\s+d'?\s*(?:imposition|impot)/,/revenu\s+fiscal\s+de\s+reference/,/taxe\s+(?:fonciere|d'habitation)/,/direction\s+generale\s+des\s+finances|dgfip|impots\.gouv/,/prelevement\s+a\s+la\s+source/],2,/avis\s+d'?\s*(?:imposition|impot)|taxe\s+fonciere/],
  ['Assurance',[/attestation\s+d'?\s*assurance|contrat\s+d'?\s*assurance|conditions\s+(?:particulieres|generales)/,/(?:prime|cotisation)\s+annuelle|echeance\s+(?:annuelle|principale)/,/\b(?:maif|macif|axa|allianz|gmf|groupama|mma|matmut|maaf|generali|aviva|april|hiscox|direct\s+assurance|l'olivier|ca\s+assurances|assurances?)\b/,/sinistre|garanties?\s+souscrites|souscripteur|assure\b/],2,/attestation\s+d'?\s*assurance|contrat\s+d'?\s*assurance/],
  ['Logement',[/quittance\s+de\s+loyer|avis\s+d'?echeance/,/\bbail\b|locataire|bailleur|etat\s+des\s+lieux/,/\bloyer\b|charges\s+locatives/],2,/quittance\s+de\s+loyer|contrat\s+de\s+location|\bbail\b/],

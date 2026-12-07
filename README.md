@@ -45,3 +45,8 @@ MIT. Lecture des PDF : [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0).
 - **Rapport de problème** (`rapport.js`) : journal local des erreurs + « Signaler » sur chaque papier + Réglages → Préparer un rapport. Chiffres masqués par défaut, envoi à la main (Partager / Copier / Enregistrer).
 - **Téléchargement de l'IA** reprenable (morceaux de 16 Mo), écran maintenu allumé, contrôle de taille avant chargement.
 - **Budget** : une fiche par mois, alerte si la dernière fiche est ancienne, fiches sans net signalées, prime/13e mois signalés.
+
+## Version 4.4.1
+- Photos : les petites images (captures, fiches téléchargées) sont agrandies avant la lecture (comme une photo prise de près) et lues ligne par ligne ; un message prévient quand l'image est trop petite.
+- IA : si le moteur (≈ 5 Mo) a disparu du téléphone, il est retéléchargé automatiquement ; le modèle n'est pas touché. Le moteur n'est plus supprimé avant d'être réinstallé.
+- Fiche de paie : « Tr A / Tr 1 » (tranches) n'est plus pris pour des titres-restaurant ; l'employeur n'est plus confondu avec le nom du salarié ; les lignes à 0 € ne sont plus listées.
