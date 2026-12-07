@@ -50,3 +50,16 @@ MIT. Lecture des PDF : [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0).
 - Photos : les petites images (captures, fiches téléchargées) sont agrandies avant la lecture (comme une photo prise de près) et lues ligne par ligne ; un message prévient quand l'image est trop petite.
 - IA : si le moteur (≈ 5 Mo) a disparu du téléphone, il est retéléchargé automatiquement ; le modèle n'est pas touché. Le moteur n'est plus supprimé avant d'être réinstallé.
 - Fiche de paie : « Tr A / Tr 1 » (tranches) n'est plus pris pour des titres-restaurant ; l'employeur n'est plus confondu avec le nom du salarié ; les lignes à 0 € ne sont plus listées.
+
+## Version 4.5.0 — lecture en deux temps
+- Les règles locales remplissent le formulaire tout de suite ; l'IA complète ensuite ce qui manque, en arrière-plan.
+- Barre de progression + messages d'étape (attente, réveil, lecture, réponse) avec compteur de secondes ; les champs trouvés par l'IA apparaissent un par un (surlignés).
+- On peut enregistrer pendant que l'IA travaille : la fiche affiche « ⏳ L'IA complète… », se met à jour toute seule (jamais par-dessus tes corrections) et une notification confirme. Si l'appli est fermée entre-temps, la lecture reprend au déverrouillage.
+- Une seule lecture IA à la fois : les suivantes font la queue.
+
+## Version 4.6.0 — mode personnel / familial
+- Réglages → Usage : « Personnel » ou « Familial » (un seul coffre pour le couple / la famille : même téléphone, même mot de passe).
+- En mode familial chaque papier a un champ « Pour qui ? » (Commun, toi, tes proches de l'onglet Famille), retrouvé automatiquement d'après le nom écrit sur le document ; filtre par personne dans Papiers.
+- Budget : une fiche par personne et par mois ; revenu du foyer = somme des moyennes de chaque personne, détail affiché.
+- Assurances : nouveau champ « Qui est couvert / garanties » (mutuelle d'entreprise, contrat famille…).
+- Lecture IA : bouton « Arrêter l'IA » si elle traîne.

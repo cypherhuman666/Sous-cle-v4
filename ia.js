@@ -79,8 +79,10 @@ export async function installer(id,prog){const m=MODELS.find(x=>x.id===id);if(!m
 async function pret(){const i=info();if(!i)throw new Error("L'IA n'est pas installée (Réglages).");const m=MODELS.find(x=>x.id===i.id);if(!m)throw new Error('Modèle inconnu : réinstalle l\'IA.');return charger(m)}
 /* le modèle attend ce format (ChatML) */
 const chatml=ms=>ms.map(x=>'<|im_start|>'+x.role+'\n'+x.content+'<|im_end|>\n').join('')+'<|im_start|>assistant\n';
-export async function demander(messages,max=350){const w=await pret();
- return String(await w.createCompletion(chatml(messages),{nPredict:max,sampling:{temp:0,penalty_repeat:1.1}})).trim()}
+export async function demander(messages,max=350,opt={}){opt.onEtat&&opt.onEtat(wl&&wlM?'lecture':'chargement');const w=await pret();opt.onEtat&&opt.onEtat('lecture');let premier=true;
+ const o={nPredict:max,sampling:{temp:0,penalty_repeat:1.1}};
+ if(opt.onTexte||opt.arret||opt.onEtat)o.onNewToken=(tk,pc,cur,x)=>{if(premier){premier=false;opt.onEtat&&opt.onEtat('ecriture')}try{opt.onTexte&&opt.onTexte(cur)}catch(e){}if(opt.arret&&opt.arret()&&x&&x.abortSignal)x.abortSignal()};
+ return String(await w.createCompletion(chatml(messages),o)).trim()}
 export async function desinstaller(){try{if(wl)await wl.exit()}catch(e){}wl=wlM=null;await caches.delete(CM);localStorage.removeItem(KEY);localStorage.removeItem('ia-dl')}
 function explique(e,m){const msg=e&&e.message?e.message:(typeof e==='number'?'code '+e:String(e));
  if(typeof e==='number'||/memory|alloc|abort|oom|out of/i.test(msg))return 'Mémoire insuffisante pour « '+m.nom+' » ('+msg+'). Le modèle a été retiré. Essaie « Rapide et léger ».';
@@ -121,13 +123,15 @@ export function verifier(out,texte,champs=[]){const T=nrm(texte),N=nombres(texte
 export function extraireJSON(s){const j=String(s).match(/\{[\s\S]*\}/);if(!j)return null;
  for(const t of [j[0],j[0].replace(/,\s*([}\]])/g,'$1').replace(/'/g,'"')]){try{return JSON.parse(t)}catch(e){}}return null}
 /* opts : { cat: catégorie connue ('' = à deviner), champs: [[clé,libellé,type]] à chercher, resume: bool } */
-export async function lireDoc(texte,{cat='',champs=[],resume=false}={}){const t=String(texte||'').replace(/[ \t]+/g,' ').replace(/\n{2,}/g,'\n').trim();
+/* valeurs déjà complètes dans une réponse encore en cours d'écriture : permet de remplir les champs au fil de l'eau */
+export function partiel(s){const o={};for(const m of String(s).matchAll(/"([a-z0-9_]+)"\s*:\s*("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?)\s*(?=[,}])/gi)){try{o[m[1]]=JSON.parse(m[2])}catch(e){}}return o}
+export async function lireDoc(texte,{cat='',champs=[],resume=false,onEtat,onPartiel,arret}={}){const t=String(texte||'').replace(/[ \t]+/g,' ').replace(/\n{2,}/g,'\n').trim();
  const ctx=t.length<=3400?t:'--- HAUT DE PAGE ---\n'+t.slice(0,1700)+'\n--- BAS DE PAGE ---\n'+t.slice(-1700);
  const cles=[];if(!cat)cles.push('"cat" (une seule parmi : '+CATS.join(', ')+')');cles.push('"title" (titre court du document)');
  if(champs.some(c=>c[0]==='date')===false)cles.push('"date" (date du document, AAAA-MM-JJ)');
  for(const[k,l,ty]of champs)cles.push('"'+k+'" ('+l.replace(/ \(.*\)$/,'')+(ty==='number'?', nombre':ty==='month'?', AAAA-MM':ty==='date'?', AAAA-MM-JJ':'')+')');
  if(resume)cles.push('"resume" (une phrase, 20 mots maximum)');
  const sys='Tu lis le texte d\'un document administratif français (extrait d\'un PDF ou d\'une photo, il peut contenir des erreurs). Les informations de base sont en haut et en bas de page. Réponds UNIQUEMENT par un objet JSON sur une seule ligne, rien d\'autre. Règle absolue : n\'écris que ce qui figure dans le texte ; si une valeur n\'y est pas, mets null. Montants en nombre avec un point décimal.\nClés : '+cles.join(', ')+'.';
- const out=await demander([{role:'system',content:sys},{role:'user',content:ctx}],260);
+ const out=await demander([{role:'system',content:sys},{role:'user',content:ctx}],260,{onEtat,arret,onTexte:onPartiel?cur=>{const r=verifier(partiel(cur),t,champs);onPartiel(r.ok,cur.length)}:null});
  const js=extraireJSON(out);if(!js)throw new Error('Réponse de l\'IA illisible');
  const r=verifier(js,t,champs);return{...r,brut:out}}

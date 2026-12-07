@@ -1,4 +1,4 @@
-const C='souscle-v5-2',INB='souscle-inbox';
+const C='souscle-v5-4',INB='souscle-inbox';
 const FILES=['./','index.html','app.js','recu.js','ocr.js','ia.js','packs.js','paie.js','rapport.js','print.css','style.css','manifest.json','icon-192.png','icon-512.png','pdf.min.mjs','pdf.worker.min.mjs'];
 const scope=()=>self.registration.scope;
 /* isolation « cross-origin » (comme l'appli Mémoire) : permet au moteur d'IA d'utiliser plusieurs cœurs sur GitHub Pages */

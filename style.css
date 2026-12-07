@@ -85,3 +85,6 @@ nav button{font-size:.62rem;padding:9px 0 8px}
 .fam{display:flex;gap:12px;align-items:flex-start}.fic{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:1.5rem;background:#0f212a}.fin{flex:1;min-width:0}.gift{margin-top:5px;color:var(--ac);font-size:.88rem}
 .pbar>div.full{background:var(--ok)}
 @media (prefers-reduced-motion:reduce){.scan-overlay,.pop,.glow svg,.toast{animation:none!important}}
+
+.iabar{margin:6px 0 10px}.iabar .pbar{margin:4px 0}.iabar p{margin:4px 0;font-size:.85rem}
+.iaflash{animation:iaf 2.2s ease-out}@keyframes iaf{0%{box-shadow:0 0 0 3px var(--ok);background:#163a2c}100%{box-shadow:0 0 0 0 transparent}}
