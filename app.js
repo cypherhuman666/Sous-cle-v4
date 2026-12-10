@@ -1,5 +1,5 @@
 'use strict';
-const APP_V='4.6.0';
+const APP_V='4.9.0';
 const $=s=>document.querySelector(s),uid=()=>crypto.randomUUID(),enc=new TextEncoder(),dec=new TextDecoder();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nz=s=>[...String(s||'').normalize('NFC')].map(c=>c.normalize('NFD').replace(/[\u0300-\u036f]/g,'')).join('').toLowerCase();
@@ -24,16 +24,16 @@ async function save(r){if(!r.at)r.at=Date.now();const i=DB.findIndex(x=>x.id===r
 async function rm(r){if(r.f)await idel('blobs',r.f);DB=DB.filter(x=>x.id!==r.id);await idel('recs',r.id)}
 async function saveFile(file){const id=uid(),buf=await file.arrayBuffer();await iput('blobs',id,KEY?{id,...await seal(buf)}:{id,iv:null,d:buf});return id}
 async function showFile(id,mime){const o=await iget('blobs',id);if(!o)return alert('Fichier introuvable.');const buf=o.iv?await open(o):o.d;const u=URL.createObjectURL(new Blob([buf],{type:mime||'application/octet-stream'}));const m=document.createElement('div');m.className='modal v';m.innerHTML=(mime||'').startsWith('image/')?`<img class=view src="${u}" alt="Document">`:`<a class="pri lnk" href="${u}" download>Télécharger le fichier</a>`;m.onclick=e=>{if(e.target.tagName==='A')return;URL.revokeObjectURL(u);m.remove()};document.body.append(m)}
-async function load(){DB=[];TRASH=[];const lim=Date.now()-30*864e5;for(const o of await iall('recs')){let r;try{r=o.plain||JSON.parse(dec.decode(await open(o)))}catch(e){continue}if(r.del){if(r.del<lim)await rm(r);else TRASH.push(r)}else DB.push(r)}navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}
-async function unlock(pw){try{KEY=await derive(pw,CFG.salt,CFG.it||310000);if(dec.decode(await open(CFG.chk))!=='ok')throw 0;await load();render();reprendreIA();return true}catch(e){KEY=null;return false}}
-async function enablePw(pw){const salt=crypto.getRandomValues(new Uint8Array(16));KEY=await derive(pw,salt);for(const b of await iall('blobs'))if(!b.iv)await iput('blobs',b.id,{id:b.id,...await seal(b.d)});for(const r of [...DB])await save(r);for(const r of [...TRASH])await persist(r);CFG={...(CFG||{}),mode:'pw',salt,it:600000,chk:await seal(enc.encode('ok')),stade:(CFG&&CFG.stade)||1};await iput('meta','cfg',CFG)}
-async function changePw(op,np){try{const k0=await derive(op,CFG.salt,CFG.it||310000);if(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:CFG.chk.iv},k0,CFG.chk.d))!=='ok')return false}catch(e){return false}
- const bl=[];for(const b of await iall('blobs'))bl.push([b.id,b.iv?await open(b):b.d]);
- const salt=crypto.getRandomValues(new Uint8Array(16));KEY=await derive(np,salt);
+async function load(){await loadPrefs();DB=[];TRASH=[];const lim=Date.now()-30*864e5;for(const o of await iall('recs')){let r;try{r=o.plain||JSON.parse(dec.decode(await open(o)))}catch(e){continue}if(r.del){if(r.del<lim)await rm(r);else TRASH.push(r)}else DB.push(r)}navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}
+async function unlock(pw){try{KEY=await derive(pw,CFG.salt,CFG.it||310000);if(dec.decode(await open(CFG.chk))!=='ok')throw 0;await load();await ensureInbox();render();reprendreIA();return true}catch(e){KEY=null;return false}}
+async function enablePw(pw){const salt=crypto.getRandomValues(new Uint8Array(16));KEY=await derive(pw,salt);for(const b of await iall('blobs'))if(!b.iv)await iput('blobs',b.id,{id:b.id,...await seal(b.d)});for(const r of [...DB])await save(r);for(const r of [...TRASH])await persist(r);CFG={...(CFG||{}),mode:'pw',salt,it:600000,chk:await seal(enc.encode('ok')),stade:(CFG&&CFG.stade)||1};await iput('meta','cfg',CFG);await savePrefs();await ensureInbox()}
+async function changePw(op,np,it=600000){try{const k0=await derive(op,CFG.salt,CFG.it||310000);if(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:CFG.chk.iv},k0,CFG.chk.d))!=='ok')return false}catch(e){return false}
+ const bl=[];for(const b of await iall('blobs'))bl.push([b.id,b.iv?await open(b):b.d]);const ib=CFG.inbox?await open(CFG.inbox.priv):null;
+ const salt=crypto.getRandomValues(new Uint8Array(16));KEY=await derive(np,salt,it);
  for(const [id,buf] of bl)await iput('blobs',id,{id,...await seal(buf)});
  for(const r of [...DB])await save(r);for(const r of [...TRASH])await persist(r);
- CFG={...CFG,mode:'pw',salt,it:600000,chk:await seal(enc.encode('ok'))};await iput('meta','cfg',CFG);return true}
-function lock(){KEY=null;DB=[];TRASH=[];document.querySelectorAll('.modal').forEach(m=>m.remove());lockScreen()}
+ CFG={...CFG,mode:'pw',salt,it,chk:await seal(enc.encode('ok'))};CFG.prefs=await seal(enc.encode(JSON.stringify(PREFS)));delete CFG.prefsPlain;if(ib)CFG.inbox={...CFG.inbox,priv:await seal(ib)};await iput('meta','cfg',CFG);return true}
+function lock(){KEY=null;DB=[];TRASH=[];PREFS={};document.querySelectorAll('.modal').forEach(m=>m.remove());if(typeof _I!=='undefined'&&_I)_I.then(I=>I.oublier&&I.oublier()).catch(()=>{});lockScreen()}
 /* ---------- catalogue : biens à vérifier dans un contrat d'assurance habitation ---------- */
 const BIENS=[
 ['Extérieurs (souvent regroupés sous « jardin »)',[['Clôture / barrière',['cloture','barriere','grillage']],['Portail',['portail']],['Motorisation du portail',['motorisation','automatisme']],['Portillon',['portillon']],['Interphone / visiophone',['interphone','visiophone','portier']],['Brise-vue / canisses',['brise-vue','brise vue','canisse','occultation']],['Abri de jardin',['abri de jardin','cabanon','remise']],['Terrasse / pergola',['terrasse','pergola','store banne']],['Piscine / spa',['piscine','spa','bassin']],['Arbres et plantations',['arbre','plantation','vegetaux','haie','pelouse']],['Mobilier de jardin / barbecue',['mobilier de jardin','salon de jardin','barbecue']],['Panneaux solaires',['panneau solaire','panneaux solaires','photovoltaique']],['Antenne / parabole',['antenne','parabole']],['Boîte aux lettres',['boite aux lettres']]]],
@@ -73,7 +73,13 @@ let pdfjs;async function pdfText(file){pdfjs=pdfjs||await import('./pdf.min.mjs'
 const postit=r=>(DF[r.cat]||[]).filter(([k])=>r[k]!==undefined&&String(r[k]).trim()!=='').map(([k,l,t])=>`<div class=pr><span>${esc(l.replace(/ \(.*\)$/,''))}</span><b>${esc(t==='date'?fr(r[k]):t==='month'?r[k].slice(5)+'/'+r[k].slice(0,4):r[k]+(l.includes('(€)')?' €':l.includes('(%)')?' %':''))}</b></div>`).join('');
 const F={cat:'',year:'',sort:'desc',q:'',n:30,pour:''};
 /* ---- mode personnel / familial : un seul coffre, plusieurs personnes (même téléphone, même mot de passe) ---- */
-const famille=()=>!!(CFG&&CFG.usage==='famille'),MOI=()=>(CFG&&CFG.moi)||'Moi';
+/* préférences personnelles (mode familial, prénom) : CHIFFRÉES avec la clé du coffre, jamais en clair dans la base */
+let PREFS={};
+async function loadPrefs(){PREFS={};try{if(CFG&&CFG.prefs&&KEY)PREFS=JSON.parse(dec.decode(await open(CFG.prefs)));else if(CFG&&CFG.prefsPlain)PREFS=CFG.prefsPlain;
+  if(CFG&&(CFG.usage||CFG.moi)){PREFS={...PREFS,...(CFG.usage?{usage:CFG.usage}:{}),...(CFG.moi?{moi:CFG.moi}:{})};delete CFG.usage;delete CFG.moi;await savePrefs()}}catch(e){PREFS={}}}
+async function savePrefs(){if(KEY){CFG.prefs=await seal(enc.encode(JSON.stringify(PREFS)));delete CFG.prefsPlain}else CFG.prefsPlain={...PREFS};await iput('meta','cfg',CFG)}
+const setPref=async(k,v)=>{PREFS[k]=v;await savePrefs()};
+const famille=()=>PREFS.usage==='famille',MOI=()=>PREFS.moi||'Moi';
 const personnes=()=>{const L=['Commun (foyer)',MOI()];for(const m of DB.filter(x=>x.kind==='f'&&x.nom&&x.role!=='Animal'))if(!L.includes(m.nom))L.push(m.nom);return L};
 /* retrouve à qui est un papier : le nom (et prénom) de la personne figure dans le texte lu (fiche de paie, contrat…) */
 function devinerPour(tx){const T=nz(tx),mots=T.split(/[^a-z0-9]+/).filter(Boolean),ok=[];
@@ -90,15 +96,49 @@ function dList(){let D=DB.filter(x=>x.kind==='d');const k=nz(F.q);
  return out+(D.length>F.n?`<div class=row><button class=ghost data-a=more>Afficher plus (${D.length-F.n} restants)</button></div>`:'')}
 const bud=()=>{let b=DB.find(r=>r.kind==='b');if(!b){b={id:'bud',kind:'b',rev:'',projet:'',epargne:''};DB.push(b)}return b};
 const dedupeMois=L=>{const s=new Set();return L.filter(x=>{const m=x.mois||dd(x).slice(0,7);if(!m)return true;const k=(famille()?(x.pour||MOI()):'')+'|'+m;if(s.has(k))return false;s.add(k);return true})};
-const moyennes=P=>{const g=new Map();for(const x of P){const k=famille()?(x.pour||MOI()):'';if(!g.has(k))g.set(k,[]);g.get(k).push(x)}return[...g].map(([p,L])=>{const t=L.slice(0,3);return{p,n:t.length,avg:t.reduce((s,x)=>s+ +x.net,0)/t.length}})};
+const med=a=>{const t=[...a].sort((x,y)=>x-y),n=t.length;return n?(n%2?t[(n-1)/2]:(t[n/2-1]+t[n/2])/2):0};
+/* revenu habituel par personne : MÉDIANE des 6 dernières fiches (une prime ou un 13e mois ne fausse plus le chiffre) ; moyenne s'il y a moins de 3 fiches */
+const moyennes=P=>{const g=new Map();for(const x of P){const k=famille()?(x.pour||MOI()):'';if(!g.has(k))g.set(k,[]);g.get(k).push(x)}
+ return[...g].map(([p,L])=>{const nets=L.map(x=>+x.net),base=L.length>=3?nets.slice(0,6):nets.slice(0,3);return{p,n:base.length,avg:L.length>=3?med(base):base.reduce((s,v)=>s+v,0)/(base.length||1),mode:L.length>=3?'médiane':'moyenne',L}})};
+
+/* ---------- recoupements du budget : ce que disent tes papiers ---------- */
+let CH_REP=[];
+function trous(L){const ms=L.map(x=>x.mois||dd(x).slice(0,7)).filter(Boolean),lim=addM(today(),-12).slice(0,7),win=ms.filter(m=>m>=lim);if(win.length<2)return[];
+ const lo=win[win.length-1],hi=win[0],set=new Set(ms),out=[];let[y,m]=lo.split('-').map(Number);for(;;){const k=y+'-'+String(m).padStart(2,'0');if(k>hi)break;if(!set.has(k))out.push(k);m++;if(m>12){m=1;y++}}return out}
+function chargesRep(){const have=DB.filter(x=>x.kind==='c'),ign=new Set(PREFS.ignCh||[]),out=[],z=t=>nz(t||''),
+ deja=(nom,from)=>have.some(c=>(from&&c.from===from)||(z(c.nom).length>=4&&(z(nom).includes(z(c.nom))||z(c.nom).includes(z(nom)))));
+ for(const r of DB.filter(x=>x.kind==='d'&&x.cat==='Assurance'&&+x.prime>0)){const id='ass:'+r.id,nom='Assurance '+(r.assureur||r.title);if(ign.has(id)||deja(nom,r.id))continue;
+  out.push({id,nom,m:Math.round(r.prime/12*100)/100,cat:'Indispensable',src:'prime annuelle de « '+(r.title||r.assureur)+' » ÷ 12',from:r.id})}
+ const lg=DB.filter(x=>x.kind==='d'&&x.cat==='Logement'&&+x.mont>0&&/loyer|quittance|bail|location/i.test((x.title||'')+' '+(x.bailleur||''))).sort((a,b)=>dd(b).localeCompare(dd(a)));
+ if(lg.length){const r=lg[0],id='loy:'+z(r.bailleur||r.title).slice(0,20),nom='Loyer'+(r.bailleur?' '+r.bailleur:'');if(!ign.has(id)&&!deja('Loyer')&&!deja(nom))out.push({id,nom,m:+r.mont,cat:'Indispensable',src:'dernier document logement'+(dd(r)?' ('+fr(dd(r))+')':''),from:r.id})}
+ const g=new Map();for(const r of DB.filter(x=>x.kind==='d'&&x.cat==='Facture'&&+x.mont>0&&x.four&&dd(x))){const k=z(r.four).slice(0,24);if(!g.has(k))g.set(k,[]);g.get(k).push(r)}
+ for(const[k,L]of g){if(L.length<2)continue;L.sort((a,b)=>dd(a).localeCompare(dd(b)));const gaps=[];for(let i=1;i<L.length;i++)gaps.push((new Date(dd(L[i])+'T12:00:00')-new Date(dd(L[i-1])+'T12:00:00'))/864e5);
+  const mg=med(gaps);if(mg<24||mg>38)continue;const id='rec:'+k,four=L[L.length-1].four,nom='Abonnement '+four;if(ign.has(id)||deja(four)||deja(nom))continue;
+  out.push({id,nom,m:Math.round(med(L.map(x=>+x.mont))*100)/100,cat:'Ajustable',src:L.length+' factures espacées d\'environ 1 mois',from:id})}
+ return out}
+function depenses(){const lim=addM(today(),-12),L=[],fac=DB.filter(x=>x.kind==='d'&&x.cat==='Facture'&&+x.mont>0&&dd(x)>=lim);
+ for(const r of fac)L.push({n:r.four||r.title,s:+r.mont});
+ for(const r of DB.filter(x=>x.kind==='g'&&+x.prix>0&&x.date>=lim)){if(fac.some(f=>dd(f)===r.date&&nz(f.four||'')===nz(r.shop||'')))continue;L.push({n:r.shop||r.obj,s:+r.prix})}   /* un ticket classé en facture ET en garantie n'est compté qu'une fois */
+ const g=new Map();for(const x of L){const k=nz(x.n||'').slice(0,24)||'divers',e=g.get(k)||{nom:x.n||'Divers',s:0};e.s+=x.s;g.set(k,e)}
+ const top=[...g.values()].sort((a,b)=>b.s-a.s).slice(0,6),total=L.reduce((s,x)=>s+x.s,0),mx=top[0]?top[0].s:1;return{n:L.length,total,top:top.map(x=>({...x,pct:Math.max(3,Math.round(x.s/mx*100))}))}}
+function revHtml(pers,paies,y,cum,vieux,sans){if(!paies.length)return 'Ajoute tes fiches de paie dans Papiers (catégorie « Fiche de paie ») pour calculer ton revenu automatiquement.'+(sans?'<br><b>'+sans+' fiche(s) de paie sans montant net, ignorée(s) du calcul</b> : touche « Relire » ou « Modifier » sur la fiche.':'');
+ const tot=pers.reduce((s,x)=>s+x.avg,0);let h=pers.length>1?'Revenu habituel du foyer : <b>'+eur(tot)+'</b> par mois.<br>'+pers.map(x=>esc(x.p)+' : <b>'+eur(x.avg)+'</b> ('+x.mode+' de '+x.n+' fiche'+(x.n>1?'s':'')+')').join('<br>'):'Revenu habituel : <b>'+eur(tot)+'</b> par mois ('+pers[0].mode+' de '+pers[0].n+' fiche'+(pers[0].n>1?'s':'')+').';
+ h+='<br>12 derniers mois : <b>'+eur(cum)+'</b> net sur '+y.length+' fiche(s)'+(y.length<12*pers.length?' (il en manque pour couvrir 12 mois)':'')+'.';
+ for(const x of pers){const t=trous(x.L);if(t.length)h+='<br><b>'+(pers.length>1?esc(x.p)+' : ':'')+'mois sans fiche : '+t.slice(0,6).map(m=>mlab(m)).join(', ')+(t.length>6?'…':'')+'</b> — ajoute-les pour un calcul fiable.';
+  const last=x.L[0],v=x.avg?(+last.net-x.avg)/x.avg:0;if(x.L.length>=3&&Math.abs(v)>=.15)h+='<br>'+(pers.length>1?esc(x.p)+' : ':'')+'ta dernière fiche ('+eur(+last.net)+') s\'écarte de '+Math.round(Math.abs(v)*100)+' % de ton revenu habituel'+(last.extra?' — elle mentionne : '+esc(last.extra).slice(0,80):' (prime, heures supplémentaires, baisse ?)')+'.'}
+ if(vieux)h+='<br><b>La plus récente date de '+mlab(dd(paies[0]).slice(0,7))+' : ajoute tes derniers mois.</b>';
+ if(sans)h+='<br><b>'+sans+' fiche(s) de paie sans montant net, ignorée(s) du calcul</b> : touche « Relire » ou « Modifier » sur la fiche.';
+ h+='<details><summary>D\'où vient ce chiffre ?</summary>'+pers.map(x=>(pers.length>1?esc(x.p)+' : ':'')+x.L.slice(0,6).map(f=>mlab(f.mois||dd(f).slice(0,7)).replace(/ \d{4}$/,'')+' '+eur(+f.net)).join(' · ')).join('<br>')+'<br>On prend la médiane des 6 dernières fiches : un 13e mois ou une prime isolée ne fausse pas le résultat. Tu peux saisir ton revenu à la main ci-dessous.</details>';
+ return h}
 function bData(){const b=bud(),paies=dedupeMois(DB.filter(x=>x.kind==='d'&&x.cat==='Fiche de paie'&&+x.net>0).sort((a,c)=>dd(c).localeCompare(dd(a)))),pers=moyennes(paies),auto=pers.reduce((s,x)=>s+x.avg,0);
  const R=+b.rev>0?+b.rev:auto,sum=c=>DB.filter(x=>x.kind==='c'&&x.cat===c).reduce((s,x)=>s+(+x.m||0),0);
  return{b,paies,auto,pers,R,I:sum('Indispensable'),A:sum('Ajustable'),S:sum('Superflu'),C:sum('Crédit'),P:+b.projet||0,E:+b.epargne||0}}
-function bResult(){const{R,I,A,S,C,P,E}=bData();if(!R)return '<p class=warn>Indique ton revenu mensuel net, ou ajoute tes fiches de paie dans Papiers.</p>';
+function bResult(){const{b,R,I,A,S,C,P,E}=bData();if(!R)return '<p class=warn>Indique ton revenu mensuel net, ou ajoute tes fiches de paie dans Papiers.</p>';
  const T=I+A+S+C,reste=R-T,apres=reste-P,taux=(C+P)/R*100,ess=I+C,m3=ess*3,m6=ess*6;
  return `<div class="card ${apres<0?'wr':apres<R*.1?'am':'ok'}"><b>Reste à vivre</b><div class=pr><span>Revenu net</span><b>${eur(R)}</b></div><div class=pr><span>Charges</span><b>− ${eur(T)}</b></div><div class=pr><span>Reste à vivre actuel</span><b>${eur(reste)}</b></div>${P?`<div class=pr><span>Après ton projet (${eur(P)}/mois)</span><b>${eur(apres)}</b></div>`:''}${A+S?`<div class=pr><span>Marge de manœuvre (ajustable + superflu)</span><b>${eur(A+S)}</b></div>`:''}</div>
  <div class="card ${taux>35?'wr':'ok'}"><b>Taux d'endettement : ${taux.toFixed(1)} %</b><br><span class=mu>${taux>35?'Au-dessus du repère de 35 % que les banques utilisent souvent : un crédit risque d\'être refusé ou tendu.':'Sous le repère de 35 % que les banques utilisent souvent.'} Repère indicatif, pas une règle pour tous les crédits.</span></div>
  <div class="card ${E&&E<m3?'am':'ok'}"><b>Matelas de sécurité</b><br><span class=mu>Besoins essentiels : ${eur(ess)}/mois. Cible : 3 à 6 mois, soit ${eur(m3)} à ${eur(m6)}.</span>${E?`<br>${E<m3?'Il manque '+eur(m3-E)+' pour atteindre 3 mois.':E>m6?eur(E-m6)+' dorment au-delà de 6 mois : de quoi envisager de l\'épargne.':'Ton épargne est dans la cible.'}`:''}</div>
+ <p class=mu>Sources : ${+b.rev>0?'revenu saisi à la main':'revenu calculé sur tes fiches de paie'} · ${DB.filter(x=>x.kind==='c').length} charge(s) saisie(s)${chargesRep().length?' · '+chargesRep().length+' autre(s) repérée(s) dans tes papiers, non comptée(s) (voir plus bas)':''}.</p>
  <p class=mu>Estimation indicative, pas un conseil financier.</p>`}
 const FORMS={
  g:['Garantie',[['obj','Objet','text'],['shop','Magasin','text'],['date',"Date d'achat",'date'],['prix','Prix payé (€), pour le compteur de biens sous garantie','number'],['cm','Garantie commerciale en mois (0 si aucune)','number'],['note','Notes (numéro de série, extension…)','area'],['file','Photo du ticket de caisse','file']],['obj','date']],
@@ -127,6 +167,9 @@ function openForm(kind,rec,file,hook){if(kind==='d'&&famille()&&!rec.pour)rec={.
     const pre={...rec,...out.fields,...v,cat:out.cat||prev,txt:rec.txt,lu:out.lu,_out:out};if(out.date&&!v.date)pre.date=out.date;if(!String(v.title||'').trim())pre.title=out.title;const pq=famille()?devinerPour(tx):'';if(pq)pre.pour=pq;pre._msg=msgLecture(out,prev)+(pq?' Rattaché à <b>'+esc(pq)+'</b>.':'');out._catAvant=prev;
     m.remove();openForm('d',pre,f,hook);return}
    const n=await remplir(m,kind,cs?cs.value:'',tx);
+   if(kind==='g'){const I=await iaMod().catch(()=>null),vals=k=>(m.querySelector('[name='+k+']')||{}).value||'',manque=['obj','shop','prix','date'].filter(k=>!vals(k)),iaOK=!!(I&&I.installe()),
+     out={cat:'Ticket de garantie',kind:'g',fields:Object.fromEntries(['obj','shop','prix'].filter(k=>vals(k)).map(k=>[k,vals(k)])),date:vals('date'),alertes:[],_sur:true,iaOK,besoinIA:iaOK&&manque.length>0,lu:{v:2,src:'regles',manque,conf:0,at:Date.now(),attente:iaOK&&manque.length>0}};
+    rec._out=out;rec.lu=out.lu;st.className='mu';st.innerHTML=msgTicket(out,vals);if(out.besoinIA)setTimeout(()=>demarrerIA(m,rec,f,hook),0);return}
    st.textContent=n?'Fichier lu : '+n+' champ(s) pré-rempli(s). Vérifie-les avant d\'enregistrer.':'Fichier lu (texte gardé pour la recherche). Aucun champ reconnu : remplis-les à la main.'}
   catch(x){if(beam)beam.remove();st.className='err';st.textContent='Lecture impossible : '+x.message+' (si ça se répète : Réglages → Préparer un rapport)';plog('lecture',x.message,kind+' '+f.type)}};
  m.querySelector('form').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),r={...rec,kind};delete r._msg;delete r._out;if(m._job&&!m._job.fini&&!m._job.ann){r.lu={...(r.lu||{}),attente:true};m._job.sauve=true}
@@ -178,9 +221,22 @@ function hView(){const h=house();
  `<h2>2. Ton contrat</h2><p class=mu>Copie le texte du contrat (depuis le PDF ou l'e-mail) et colle-le ici.</p><textarea id=ct rows=8>${esc(h.text)}</textarea><label>Ou lis un PDF numérique (contrat)<input type=file id=cpdf accept="application/pdf"></label><div class=row><button class=pri data-a=cross>Vérifier mes biens</button></div><div id=xr></div>`}
 function dView(){const all=DB.filter(x=>x.kind==='d'),yrs=[...new Set(all.map(x=>dd(x).slice(0,4)).filter(Boolean))].sort().reverse();
  return '<div class=row><button class=pri data-a=add data-k=d>+ Ajouter un papier</button></div>'+(all.length?`<input id=dq type=search placeholder="Cherche dans tes papiers…" value="${esc(F.q)}"><div class=row><select data-f=cat aria-label="Catégorie"><option value="">Toutes catégories</option>${CATS.map(c=>`<option${F.cat===c?' selected':''}>${esc(c)}</option>`).join('')}</select><select data-f=year aria-label="Année"><option value="">Toutes années</option>${yrs.map(y=>`<option${F.year===y?' selected':''}>${y}</option>`).join('')}</select><select data-f=sort aria-label="Tri"><option value=desc${F.sort==='desc'?' selected':''}>Plus récents</option><option value=asc${F.sort==='asc'?' selected':''}>Plus anciens</option></select>${famille()?`<select data-f=pour aria-label="Personne"><option value="">Tout le foyer</option>${personnes().map(p=>`<option${F.pour===p?' selected':''}>${esc(p)}</option>`).join('')}</select>`:''}</div><div id=dl>${dList()}</div>`:'<p class=mu>Contrats, fiches de paie, avis d\'impôts, factures : ajoute-les ici avec leurs infos clés, elles s\'affichent en post-it. Un PDF numérique est lu automatiquement.</p>')}
-function usageHtml(){const f=famille();return '<h2>Usage</h2><p class=mu>« Personnel » : tes papiers seulement. « Familial » : plusieurs personnes dans le même coffre (couple, enfants) — même téléphone, même mot de passe. Chaque papier est rattaché à une personne ou au foyer, retrouvée automatiquement d\'après le nom écrit sur le document, et les fiches de paie du couple s\'additionnent dans le budget.</p><div class=row><button class="'+(f?'ghost':'pri')+'" data-a=usage data-v=perso>Personnel</button><button class="'+(f?'pri':'ghost')+'" data-a=usage data-v=famille>Familial</button></div>'+(f?'<label>Ton prénom (ou nom + prénom, comme sur tes papiers)<input id=moi value="'+esc(CFG.moi||'')+'" placeholder="ex. Jean Dupont"></label><p class=mu>Ajoute ton conjoint (lien : Conjoint) et tes enfants dans l\'onglet Famille : ils apparaîtront dans « Pour qui ? ». Pour retrouver automatiquement le propriétaire d\'un papier, écris leur nom et prénom comme sur leurs documents.</p>':'')}
-function sView(){return '<h2>Protection</h2>'+(CFG.mode==='pw'?'<div class="card ok">Chiffrement AES-256-GCM actif. La clé est dérivée de ton mot de passe et n\'est jamais stockée.</div><div class=row><button class=ghost data-a=lock>Verrouiller maintenant</button><button class=ghost data-a=chpw>Changer le mot de passe</button></div>':'<div class="card wr">Données non chiffrées sur cet appareil.</div><form id=ep><label>Nouveau mot de passe (12 caractères min.)<input type=password id=np autocomplete=new-password></label><p class=warn>Mot de passe perdu = données perdues. Aucune récupération n\'est possible.</p><p class=err id=er></p><button class=pri>Activer le chiffrement</button></form>')+
- usageHtml()+'<h2>Sauvegarde</h2><p class=mu>Tout reste dans ce navigateur. Si tu vides les données du navigateur ou changes de téléphone, il te faut une sauvegarde.</p><div class=row><button class=pri data-a=exp>Exporter une sauvegarde</button><button class=ghost data-a=imp>Importer</button></div><input type=file id=imf accept=".json" hidden>'+
+
+/* ---------- force du mot de passe + générateur ---------- */
+function forcePw(p){if(!p)return{bits:0,txt:''};let cs=0;if(/[a-z]/.test(p))cs+=26;if(/[A-Z]/.test(p))cs+=26;if(/\d/.test(p))cs+=10;if(/[^A-Za-z0-9]/.test(p))cs+=32;
+ let bits=Math.min(p.length,new Set(p).size*2.5)*Math.log2(cs||2);
+ if(/(.)\1{2,}/.test(p))bits*=.8;if(/(0123|1234|2345|abcd|azerty|qwerty|motdepasse|password|admin)/i.test(p))bits*=.5;
+ if(/^[A-Za-zÀ-ÿ]+\d{0,4}[!?.]?$/.test(p)&&p.length<16)bits*=.7;
+ const mots=p.split(/[\s\-_.]+/).filter(w=>w.length>=3);if(mots.length>=3&&/^[a-zà-ÿ\s\-_.]+$/.test(p))bits=Math.min(bits,mots.length*12.5);
+ bits=Math.round(bits);return{bits,txt:bits<40?'faible':bits<60?'moyen':bits<80?'bon':'excellent'}}
+function genPw(){const A='abcdefghjkmnpqrstuvwxyz23456789',o=[];while(o.length<20){const b=crypto.getRandomValues(new Uint8Array(32));for(const x of b)if(x<248&&o.length<20)o.push(A[x%31])}return o.join('').match(/.{5}/g).join('-')}
+const mainPw=t=>{const f=t&&t.closest&&t.closest('form');if(!f||t.tagName!=='INPUT'||t.type!=='password'||t.autocomplete!=='new-password')return null;const L=[...f.querySelectorAll('input[autocomplete=new-password]')];return L[0]===t?f:null};
+document.addEventListener('focusin',e=>{const f=mainPw(e.target);if(!f||f.querySelector('[data-pwt]'))return;const d=document.createElement('div');d.dataset.pwt=1;d.innerHTML='<p class=mu></p><button type=button class="ghost sm" data-a=genpw>Générer un mot de passe fort</button>';(e.target.closest('label')||e.target).after(d)});
+document.addEventListener('input',e=>{const f=mainPw(e.target);if(!f)return;const p=f.querySelector('[data-pwt] p');if(!p)return;const r=forcePw(e.target.value);
+ p.textContent=r.txt?'Force estimée : '+r.txt+' (≈ '+r.bits+' bits). '+(r.bits<80?'Pour des papiers sensibles, vise « excellent » : une phrase de 7 mots tirés au hasard ou le générateur.':'Bien.'):''});
+function usageHtml(){const f=famille();return '<h2>Usage</h2><p class=mu>« Personnel » : tes papiers seulement. « Familial » : plusieurs personnes dans le même coffre (couple, enfants) — même téléphone, même mot de passe. Chaque papier est rattaché à une personne ou au foyer, retrouvée automatiquement d\'après le nom écrit sur le document, et les fiches de paie du couple s\'additionnent dans le budget.</p><div class=row><button class="'+(f?'ghost':'pri')+'" data-a=usage data-v=perso>Personnel</button><button class="'+(f?'pri':'ghost')+'" data-a=usage data-v=famille>Familial</button></div>'+(f?'<label>Ton prénom (ou nom + prénom, comme sur tes papiers)<input id=moi value="'+esc(PREFS.moi||'')+'" placeholder="ex. Jean Dupont"></label><p class=mu>Ajoute ton conjoint (lien : Conjoint) et tes enfants dans l\'onglet Famille : ils apparaîtront dans « Pour qui ? ». Pour retrouver automatiquement le propriétaire d\'un papier, écris leur nom et prénom comme sur leurs documents.</p>':'')}
+function sView(){return '<h2>Protection</h2>'+(CFG.mode==='pw'?'<div class="card ok">Chiffrement AES-256-GCM actif. La clé est dérivée de ton mot de passe et n\'est jamais stockée.</div><div class=row><button class=ghost data-a=lock>Verrouiller maintenant</button><button class=ghost data-a=chpw>Changer le mot de passe</button></div><label>Verrouillage automatique<select id=lkm>'+[[5,'après 5 min'],[15,'après 15 min'],[30,'après 30 min'],[60,'après 1 h'],[240,'après 4 h'],[0,'seulement quand je ferme l\'appli']].map(([v,l])=>'<option value='+v+((CFG.lockMin!=null?+CFG.lockMin:15)===v?' selected':'')+'>'+l+'</option>').join('')+'</select></label><p class=mu>Quand tu quittes l\'appli pour chercher une info ailleurs, elle reste ouverte pendant ce délai. Un formulaire ouvert allonge le délai (30 min minimum). Fermer complètement l\'appli verrouille toujours. Plus le délai est long, plus une personne qui aurait ton téléphone déverrouillé peut voir tes papiers : garde le verrouillage d\'écran du téléphone.</p>':'<div class="card wr">Données non chiffrées sur cet appareil.</div><form id=ep><label>Nouveau mot de passe (12 caractères min.)<input type=password id=np autocomplete=new-password></label><p class=warn>Mot de passe perdu = données perdues. Aucune récupération n\'est possible.</p><p class=err id=er></p><button class=pri>Activer le chiffrement</button></form>')+
+ usageHtml()+'<h2>Contrôle de sécurité</h2><div id=secp><p class=mu>Vérification…</p></div><div class=row><button class=ghost data-a=renforcer>Renforcer le mot de passe (calcul plus lourd)</button><button class=ghost data-a=pkverif>Vérifier les modules</button></div><p class=mu id=sect></p><h2>Sauvegarde</h2><p class=mu>Tout reste dans ce navigateur. Si tu vides les données du navigateur ou changes de téléphone, il te faut une sauvegarde.</p><div class=row><button class=pri data-a=exp>Exporter une sauvegarde</button><button class=ghost data-a=imp>Importer</button></div><input type=file id=imf accept=".json" hidden>'+
  '<h2>Photos, tickets et assistant IA</h2><div id=iap><p class=mu>Chargement…</p></div><h2>Aide et rapport de problème</h2><p class=mu>Une fiche de paie ou un papier mal lu, un plantage ? Prépare un rapport : tu le relis, puis tu l\'envoies toi-même (rien ne part tout seul, chiffres masqués par défaut). « Relire mes fiches de paie » repasse les fiches déjà ajoutées avec le lecteur actuel.</p><div class=row><button class=ghost data-a=rapport>Préparer un rapport</button><button class=ghost data-a=relireTout>Relire mes fiches de paie</button></div><p class=mu id=rlt></p><h2>Corbeille</h2>'+trashHtml()+'<h2>Dossier et partage</h2><p class=mu>Prépare un dossier à imprimer ou à enregistrer en PDF (sinistre, location, banque), ou envoie des papiers chiffrés à un proche : il les ouvre dans son Sous Clé avec le mot de passe que tu lui donnes à part.</p><div class=row><button class=ghost data-a=dossier>Dossier à imprimer (PDF)</button><button class=ghost data-a=share>Envoyer des papiers chiffrés</button></div><div class=row><button class=ghost data-a=impshare>Importer un dossier reçu</button></div><input type=file id=shf accept=".souscle,.json" hidden><h2>Affichage</h2><label class=chk><input type=checkbox data-all=1 '+(CFG.all?'checked':'')+'> Afficher toutes les rubriques dès le départ</label><h2>Partager mon bilan</h2><p class=mu>Crée une image avec tes totaux (jamais de noms ni de documents) à partager.</p><div class=row><button class=ghost data-a=bilan>Créer l\'image de mon bilan</button></div><h2>Essayer avec des exemples</h2><p class=mu>Remplit l\'app avec de faux exemples pour découvrir les fonctions. Tu peux les supprimer d\'un geste.</p><div class=row><button class=ghost data-a=demo>Charger des exemples</button><button class=ghost data-a=undemo>Supprimer les exemples</button></div><h2>Réparer</h2><p class=mu>Si une fonction ne marche pas après une mise à jour, vide la mémoire interne de l\'appli. Tes papiers ne sont pas touchés.</p><div class=row><button class=ghost data-a=repair>Réparer l\'appli</button></div><h2>Zone sensible</h2><div class=row><button class=ghost data-a=wipe>Tout effacer de cet appareil</button></div><h2>À savoir</h2><p class=mu>Sous Clé version '+APP_V+'. Les PDF numériques sont lus sur ton téléphone ; les photos le sont aussi si la lecture automatique est installée (voir ci-dessus). Aucune donnée ne quitte l\'appareil, sauf le téléchargement unique du modèle d\'IA si tu l\'actives.</p>'}
 const KEYHOLE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a5 5 0 0 0-2.3 9.4L8.5 21h7l-1.2-8.1A5 5 0 0 0 12 3.5z"/></svg>';
 const ICONS={home:'<path d="M3 11l9-8 9 8M5 10v10h14V10"/>',g:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',v:'<path d="M3 16v-4l2-5h14l2 5v4zM3 16v2h3v-2M18 16v2h3v-2M5 12h14"/>',h:'<path d="M4 20V10l8-6 8 6v10zM10 20v-6h4v6"/>',d:'<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>',b:'<path d="M3 7h16a2 2 0 0 1 2 2v10H5a2 2 0 0 1-2-2zM3 7l2-3h12M16 13h3"/>',f:'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',s:'<circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/>'};
@@ -192,7 +248,7 @@ function render(){const st=stageNow();
  const v={home:homeV,g:gView,v:vView,h:hView,d:dView,s:sView,b:bView,f:fView}[tab];
  $('#app').innerHTML=`<header><div class=brand>${KEYHOLE}<h1>Sous Clé</h1></div><span class="pill${CFG.mode==='pw'?'':' bad'}">${CFG.mode==='pw'?'Chiffré':'Non protégé'}</span><button class=gear data-a=tab data-t=s aria-label="Réglages"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS.s}</svg></button></header><main>${v()}</main><nav>${tabs.map(([k,l])=>`<button class="${k===tab?'on':''}" data-a=tab data-t=${k}><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg><span>${l}</span></button>`).join('')}</nav>`;
  if(PULSE){PULSE=0;const b=$('.brand');b.classList.add('glow');setTimeout(()=>b.classList.remove('glow'),1400)}
- dyn();checkBadges();if(tab==='home')refreshInbox();if(tab==='s')iaPanel()}
+ dyn();checkBadges();if(tab==='home')refreshInbox();if(tab==='s'){iaPanel();secPanel()}}
 /* ---------- écrans d'entrée ---------- */
 function setup(){$('#app').innerHTML='<div class=center>'+hero('Tes papiers restent sous clé. Rien n\'est envoyé nulle part.')+'<form id=sf><label>Mot de passe (12 caractères min.)<input type=password id=p1 autocomplete=new-password></label><label>Confirme le mot de passe<input type=password id=p2 autocomplete=new-password></label><p class=warn>Mot de passe perdu = données perdues. Personne ne peut les récupérer. Fais des sauvegardes.</p><p class=mu>Astuce : une phrase de 4 ou 5 mots est plus solide et plus facile à retenir.</p><p class=err id=er></p><button class=pri>Créer mon coffre chiffré</button></form></div>';
  $('#sf').onsubmit=async e=>{e.preventDefault();const p=$('#p1').value;if(p.length<12)return $('#er').textContent='12 caractères minimum.';if(p!==$('#p2').value)return $('#er').textContent='Les deux mots de passe sont différents.';await enablePw(p);render()};
@@ -234,7 +290,12 @@ const act={
  del:async({id})=>{const r=DB.find(x=>x.id===id);if(!r||!confirm('Mettre « '+label(r)+' » à la corbeille ? Tu pourras le restaurer pendant 30 jours.'))return;if(r.kind==='v')for(const e of DB.filter(x=>x.vid===id))await trash(e);await trash(r);render()},
  file:({id})=>{const r=DB.find(x=>x.id===id);if(r&&r.f)showFile(r.f,r.mime)},
  lock,
- usage:async({v})=>{CFG.usage=v;await iput('meta','cfg',CFG);F.pour='';render()},
+ genpw:()=>{const d=document.querySelector('[data-pwt]'),f=d&&d.closest('form');if(!f)return;const g=genPw();for(const i of f.querySelectorAll('input[autocomplete=new-password]'))i.value=g;const p=d.querySelector('p');p.textContent='Mot de passe généré : '+g+' — enregistre-le dans ton gestionnaire de mots de passe ou note-le maintenant : il ne sera plus affiché. (≈ 99 bits)'},
+ renforcer:()=>{const m=document.createElement('div');m.className='modal';m.innerHTML='<form class=sheet><h3>Renforcer la protection</h3><p class=mu>Rend chaque tentative de deviner ton mot de passe environ 5 fois plus longue (3 000 000 de calculs au lieu de 600 000). Le déverrouillage prendra 1 à 3 secondes. Tout est rechiffré : ne ferme pas l\'appli pendant l\'opération.</p><label>Ton mot de passe actuel<input type=password name=p autocomplete=current-password></label><p class=err id=er></p><div class=row><button type=button class=ghost>Annuler</button><button class=pri>Renforcer</button></div></form>';document.body.append(m);m.querySelector('.ghost').onclick=()=>m.remove();m.querySelector('form').onsubmit=async e=>{e.preventDefault();const pw=e.target.p.value,er=m.querySelector('#er');er.className='mu';er.textContent='Calcul en cours…';try{if(await changePw(pw,pw,3000000)){m.remove();toast('Protection renforcée (3 000 000 d\'itérations)');secPanel()}else{er.className='err';er.textContent='Mot de passe incorrect.'}}catch(x){er.className='err';er.textContent='Échec : '+x.message}}},
+ pkverif:async()=>{const t=$('#sect');if(t)t.textContent='Vérification…';try{const r=await(await import('./packs.js')).verifier();if(t)t.textContent=r.bad.length?'⚠️ Fichier(s) modifié(s) depuis le téléchargement : '+r.bad.join(', ')+'. Désinstalle puis réinstalle le module.':r.n?'✅ '+r.n+' fichier(s) identiques à leur empreinte enregistrée.'+(r.inconnus?' ('+r.inconnus+' sans empreinte : réinstalle le module pour en enregistrer.)':''):'Aucune empreinte enregistrée : réinstalle les modules (photos, IA) pour en enregistrer.'}catch(e){if(t)t.textContent='Vérification impossible : '+e.message}},
+ addch:async({id})=>{const x=CH_REP.find(y=>y.id===id);if(!x)return;await save({id:uid(),kind:'c',nom:x.nom,m:String(x.m),cat:x.cat,from:x.from,rep:1});toast('Ajouté à tes charges : '+x.nom);render()},
+ ignch:async({id})=>{PREFS.ignCh=[...new Set([...(PREFS.ignCh||[]),id])];await savePrefs();render()},
+ usage:async({v})=>{await setPref('usage',v);F.pour='';render()},
  sig:({id})=>{const r=DB.find(x=>x.id===id);if(r)signaler({cat:r.cat,txt:r.txt,lu:r.lu,mime:r.mime,len:(r.txt||'').length,trouve:Object.fromEntries((DF[r.cat]||[]).filter(([k])=>String(r[k]||'').trim()!=='').map(([k])=>[k,r[k]]))})},
  rapport:()=>signaler(null),
  relire:async({id})=>{const r=DB.find(x=>x.id===id);if(!r||!r.txt)return;toast('Relecture en cours…');try{const out=await lectureDoc(r.txt,r.cat),n=await fusionner(r,out);toast(n?n+' champ(s) complété(s)':'Rien de nouveau trouvé : complète à la main ou touche « Signaler »');render()}catch(e){plog('relire',e.message,r.cat);toast('Relecture impossible : '+e.message)}},
@@ -267,7 +328,9 @@ async function lireTexte(f,say){if(f.type==='application/pdf')return await pdfTe
 async function remplir(m,kind,cat,T){const R=await recuMod(),a=R.analyse(T);let g={};
  if(kind==='d'){g=guess(cat,T);if(a.date&&!g.date)g.date=a.date;
   if(cat==='Facture'){if(a.shop){g.four=g.four||a.shop;g.title='Ticket '+a.shop}if(a.total&&!g.mont)g.mont=String(a.total)}}
- if(kind==='g'){if(a.shop)g.shop=a.shop;if(a.date)g.date=a.date;const it=[...a.items].filter(x=>x.p>=15).sort((x,y)=>y.p-x.p)[0];if(it){g.obj=it.n;g.prix=String(it.p)}}
+ if(kind==='g'){if(a.shop)g.shop=a.shop;if(a.date)g.date=a.date;const it=[...a.items].filter(x=>x.p>=15).sort((x,y)=>y.p-x.p)[0];if(it){g.obj=it.n;g.prix=String(it.p)}
+  if(!g.prix&&a.total)g.prix=String(a.total);
+  if(!g.shop){const mm=T.match(/\bchez\s+([A-ZÀ-Ý][^\n,.;:]{2,40})/);if(mm)g.shop=mm[1].trim()}}
  if(kind==='e'){if(a.date)g.date=a.date;if(a.total)g.cost=String(a.total)}
  let n=0;for(const[k,v]of Object.entries(g)){const el=m.querySelector('[name='+k+']');if(el&&!el.value&&v){el.value=v;n++}}return n}
 
@@ -275,6 +338,7 @@ async function remplir(m,kind,cat,T){const R=await recuMod(),a=R.analyse(T);let 
    1) règles locales (rapides) ; 2) si quelque chose manque ET que l'IA est installée, elle relit l'en-tête et le pied de page ;
    3) tout est rangé dans le post-it : on ne relit plus le document ensuite (r.lu garde ce qui a été fait / ce qui manque). */
 const champsDe=cat=>(DF[cat]||[]).map(([k,l,t])=>[k,l,t]);
+DF['Ticket de garantie']=[['obj','Objet acheté','text'],['shop','Magasin','text'],['prix','Prix payé (€)','number']];
 const CLE_UTILES=['mont','prime','ech','assureur','four','bailleur','prat','annee','rfr','impot'];
 async function appliquerRegles(tx,out){const P=await paieMod();out.fields={};out.lu.manque=[];
  if(out.cat==='Fiche de paie'){const a=P.analysePaie(tx);out.fields={...a.fields};out.date=out.date||a.date||'';out.lu.manque=[...a.manque];out.lu.conf=a.conf;out.alertes=[...a.alertes]}
@@ -297,11 +361,11 @@ async function completerIA(tx,out,cb={}){const P=await paieMod(),I=await iaMod()
   const permis=new Set(champsDe(out.cat).map(x=>x[0]));
   for(const[k,v]of Object.entries(r.ok))if(permis.has(k)&&k!=='date'&&!out.fields[k])out.fields[k]=v;
   if(r.ok.date&&!out.date)out.date=r.ok.date;
-  out.lu.src='regles+ia';out.lu.manque=out.lu.manque.filter(k=>!out.fields[k])}
+  out.lu.src='regles+ia';out.lu.manque=out.lu.manque.filter(k=>!(k==='date'?out.date:out.fields[k]))}
  catch(e){plog('ia-lecture',e.message,out.cat);out.alertes.push('L\'IA n\'a pas pu relire ce document : '+e.message);out.erreurIA=e.message}
  out.lu.attente=false;out.besoinIA=false;out.ajoutes=Object.keys(out.fields).filter(k=>!avant.has(k));out.title=P.titre(out.cat,out.fields,out.date);return out}
 /* range le résultat dans une fiche déjà enregistrée : ne remplit que les champs encore vides (tes corrections sont respectées) */
-async function fusionner(r,out){const ok=new Set((DF[r.cat]||[]).map(x=>x[0]));let n=0;
+async function fusionner(r,out){const ok=new Set(r.kind==='g'?['obj','shop','prix']:(DF[r.cat]||[]).map(x=>x[0]));let n=0;
  for(const[k,v]of Object.entries(out.fields))if(ok.has(k)&&!String(r[k]==null?'':r[k]).trim()&&v){r[k]=v;n++}
  if(!r.date&&out.date)r.date=out.date;r.lu={...out.lu,attente:false};await save(r);return n}
 /* une seule lecture IA à la fois (le modèle est unique) ; les suivantes attendent leur tour */
@@ -316,23 +380,27 @@ function demarrerIA(m,rec,file,hook){const out=rec._out;if(!out||!out.besoinIA||
   L={attente:'En attente de l\'IA (un autre document passe avant)',chargement:'Réveil de l\'IA (20 à 60 s la première fois)',lecture:'L\'IA lit le haut et le bas du document',ecriture:'L\'IA écrit sa réponse'};
  const rendu=()=>{const s=Math.round((Date.now()-t0)/1000);msg.textContent=(L[etat]||'')+'… '+s+' s'+(vus?' · '+vus+' champ(s) trouvé(s)':'')+'.'+AIDE;
   bar.style.width=(etat==='attente'?5:etat==='chargement'?Math.min(35,5+s*.8):etat==='lecture'?Math.min(60,35+s*.5):Math.min(95,60+nch/5))+'%'};
- const place=ok=>{for(const[k,v]of Object.entries(ok)){const el=m.querySelector('[name='+k+']');if(el&&el.tagName!=='SELECT'&&k!=='date'&&!String(el.value).trim()){el.value=v;el.classList.add('iaflash');vus++}}rendu()};
+ const place=ok=>{for(const[k,v]of Object.entries(ok)){const el=m.querySelector('[name='+k+']');if(el&&el.tagName!=='SELECT'&&!String(el.value).trim()){el.value=v;el.classList.add('iaflash');vus++}}rendu()};
  const tick=setInterval(rendu,500);rendu();
  box.querySelector('button').onclick=()=>{job.ann=true;clearInterval(tick);bar.style.width='0';box.querySelector('button').remove();msg.textContent='Lecture par l\'IA arrêtée. Complète les champs à la main.';if(rec.lu)rec.lu={...rec.lu,attente:false}};
- iaFile(async()=>{if(job.ann){clearInterval(tick);return}etat='chargement';rendu();
-  await completerIA(rec.txt,out,{onEtat:e=>{etat=e;rendu()},arret:()=>job.ann,onPartiel:(ok,len)=>{nch=len;if(m.isConnected)place(ok);else rendu()}});
+ iaFile(async()=>{if(job.ann||!KEY){clearInterval(tick);return}etat='chargement';rendu();
+  await completerIA(rec.txt,out,{onEtat:e=>{etat=e;rendu()},arret:()=>job.ann||!KEY,onPartiel:(ok,len)=>{nch=len;if(m.isConnected)place(ok);else rendu()}});
   clearInterval(tick);job.fini=true;if(job.ann)return;
   if(job.sauve){const r=DB.find(x=>x.id===job.id);if(r){if(out.catIA&&r.cat===job.catInit){r.cat=out.cat;if(r.title===job.titreInit)r.title=out.title}
-    const n=await fusionner(r,out);render();if(navigator.vibrate)navigator.vibrate([40,60,40]);toast(out.erreurIA?'IA : relecture impossible pour « '+(r.title||r.cat)+' » (complète à la main)':n?'✓ IA : « '+(r.title||r.cat)+' » complétée ('+n+' champ(s) ajouté(s))':'IA : rien de plus trouvé pour « '+(r.title||r.cat)+' »',6500)}return}
+    const n=await fusionner(r,out);render();if(navigator.vibrate)navigator.vibrate([40,60,40]);toast(out.erreurIA?'IA : relecture impossible pour « '+(r.title||r.obj||r.cat)+' » (complète à la main)':n?'✓ IA : « '+(r.title||r.obj||r.cat)+' » complétée ('+n+' champ(s) ajouté(s))':'IA : rien de plus trouvé pour « '+(r.title||r.obj||r.cat)+' »',6500)}return}
   if(!m.isConnected)return;
   if(out.catIA){const fd=new FormData(m.querySelector('form')),v={};for(const x of m.querySelectorAll('.sheet [name]')){if(x.type==='file')continue;const val=fd.get(x.name);if(val!==''&&val!=null)v[x.name]=val}
    const kf=(m.querySelector('input[type=file]')||{}).files,keep=kf&&kf[0]||file;const pre={...rec,...out.fields,...v,cat:out.cat,lu:out.lu,_out:out};if(!String(v.title||'').trim())pre.title=out.title;pre._msg=msgLecture(out,out._catAvant||'');
    m.remove();openForm('d',pre,keep,hook);return}
-  place(out.fields);rec.lu=out.lu;bar.style.width='100%';bar.classList.add('full');
+  place({...out.fields,...(out.date?{date:out.date}:{})});rec.lu=out.lu;bar.style.width='100%';bar.classList.add('full');
   msg.textContent=out.erreurIA?'L\'IA n\'a pas pu relire : '+out.erreurIA+'. Complète à la main.':out.ajoutes.length?'✓ L\'IA a terminé : '+out.ajoutes.length+' champ(s) ajouté(s) (surlignés). Vérifie avant d\'enregistrer.':'L\'IA a terminé : rien de plus trouvé. Complète à la main si besoin.'});}
-async function reprendreIA(){const L=DB.filter(r=>r.kind==='d'&&r.lu&&r.lu.attente&&r.txt);if(!L.length)return;const I=await iaMod().catch(()=>null);
+const ficheG=r=>{const f=Object.fromEntries(['obj','shop','prix'].filter(k=>String(r[k]||'').trim()).map(k=>[k,r[k]])),manque=['obj','shop','prix','date'].filter(k=>!String(r[k]||'').trim());return{cat:'Ticket de garantie',kind:'g',fields:f,date:r.date||'',alertes:[],_sur:true,besoinIA:true,lu:{v:2,src:'regles',manque,conf:0,at:Date.now(),attente:true}}};
+function msgTicket(out,vals){const e=esc,p=[],sh=vals('shop'),pr=vals('prix'),dt=vals('date'),N={obj:'objet',shop:'magasin',prix:'prix',date:'date d\'achat'};if(sh)p.push(e(sh));if(pr)p.push(e2(pr));if(dt)p.push(fr(dt));
+ let h=p.length?'Ticket lu : <b>'+p.join(' · ')+'</b>. ':'Ticket lu, aucun champ reconnu. ';
+ if(out.lu.manque.length)h+='Pas trouvé : '+out.lu.manque.map(k=>N[k]).join(', ')+(out.besoinIA?' — l\'IA cherche le reste ci-dessous. ':out.iaOK?' → complète à la main. ':' → complète à la main (ou installe l\'IA dans Réglages). ');else h+='Vérifie avant d\'enregistrer. ';return h}
+async function reprendreIA(){const L=DB.filter(r=>(r.kind==='d'||r.kind==='g')&&r.lu&&r.lu.attente&&r.txt);if(!L.length)return;const I=await iaMod().catch(()=>null);
  if(!I||!I.installe()){for(const r of L){r.lu={...r.lu,attente:false};await save(r)}render();return}
- for(const r of L)iaFile(async()=>{try{const out=await lectureDoc(r.txt,r.cat,null,{sansIA:true});if(out.besoinIA)await completerIA(r.txt,out);const n=await fusionner(r,out);render();toast(n?'✓ IA : « '+(r.title||r.cat)+' » complétée ('+n+' champ(s))':'IA : rien de plus trouvé pour « '+(r.title||r.cat)+' »',6500)}catch(e){plog('ia-fond',e.message);r.lu={...r.lu,attente:false};await save(r)}})}
+ for(const r of L)iaFile(async()=>{try{const out=r.kind==='g'?ficheG(r):await lectureDoc(r.txt,r.cat,null,{sansIA:true});if(out.besoinIA)await completerIA(r.txt,out);const n=await fusionner(r,out);render();toast(n?'✓ IA : « '+(r.title||r.obj||r.cat)+' » complétée ('+n+' champ(s))':'IA : rien de plus trouvé pour « '+(r.title||r.obj||r.cat)+' »',6500)}catch(e){plog('ia-fond',e.message);r.lu={...r.lu,attente:false};await save(r)}})}
 function msgLecture(out,prev){const f=out.fields,e=esc,lab=k=>{const x=(DF[out.cat]||[]).find(y=>y[0]===k);return x?x[1].replace(/ \(.*\)$/,''):k},n=Object.keys(f).length;
  let h=prev&&prev!==out.cat?'Classé automatiquement dans « '+e(out.cat)+' ». ':'';
  if(out.cat==='Fiche de paie'){const p=[];if(f.net)p.push('net '+e2(f.net));if(f.brut)p.push('brut '+e2(f.brut));if(f.mois)p.push(f.mois.slice(5)+'/'+f.mois.slice(0,4));
@@ -344,9 +412,26 @@ function msgLecture(out,prev){const f=out.fields,e=esc,lab=k=>{const x=(DF[out.c
 async function signaler(c){try{const R=await rapMod();await R.ouvrir({version:APP_V,doc:c||null})}catch(e){toast('Impossible d\'ouvrir le rapport : '+e.message)}}
 /* ---- boîte de réception : fichiers envoyés via « Partager → Sous Clé » ---- */
 const INB='souscle-inbox';
-async function inboxItems(){try{const c=await caches.open(INB),out=[];for(const k of await c.keys()){const r=await c.match(k);if(!r)continue;const b=await r.blob();out.push({key:k.url,name:decodeURIComponent(r.headers.get('X-Name')||'partage'),type:b.type||r.headers.get('Content-Type')||'',blob:b})}return out}catch(e){return[]}}
+/* réception scellée : le service worker chiffre chaque fichier partagé avec la clé PUBLIQUE du coffre ; la clé privée est elle-même chiffrée par le mot de passe */
+const ECDH={name:'ECDH',namedCurve:'P-256'};
+async function ensureInbox(){try{const c=await caches.open('souscle-inbox-meta'),u=new URL('./inbox-pub.json',location.href).href;
+  if(CFG.mode==='pw'&&KEY){if(!CFG.inbox){const kp=await crypto.subtle.generateKey(ECDH,true,['deriveBits']);CFG.inbox={pub:await crypto.subtle.exportKey('jwk',kp.publicKey),priv:await seal(await crypto.subtle.exportKey('pkcs8',kp.privateKey))};await iput('meta','cfg',CFG)}
+   await c.put(u,new Response(JSON.stringify(CFG.inbox.pub),{headers:{'Content-Type':'application/json'}}))}
+  else if(CFG.mode!=='pw')await c.put(u,new Response('{"clear":true}',{headers:{'Content-Type':'application/json'}}))}catch(e){plog('inbox-cle',e.message)}}
+async function inboxKey(){try{if(!KEY||!CFG.inbox)return null;return await crypto.subtle.importKey('pkcs8',await open(CFG.inbox.priv),ECDH,false,['deriveBits'])}catch(e){return null}}
+async function ouvrirScelle(r,priv){const epk=unb64(r.headers.get('X-Epk')),iv=unb64(r.headers.get('X-Iv')),ct=await r.arrayBuffer(),S=crypto.subtle,
+ pub=await S.importKey('raw',epk,ECDH,false,[]),bits=await S.deriveBits({name:'ECDH',public:pub},priv,256),hk=await S.importKey('raw',bits,'HKDF',false,['deriveKey']),
+ ak=await S.deriveKey({name:'HKDF',hash:'SHA-256',salt:new Uint8Array(0),info:enc.encode('sous-cle-inbox-v1')},hk,{name:'AES-GCM',length:256},false,['decrypt']),
+ pt=new Uint8Array(await S.decrypt({name:'AES-GCM',iv},ak,ct)),n=new DataView(pt.buffer).getUint32(0),meta=JSON.parse(dec.decode(pt.slice(4,4+n)));
+ return{name:String(meta.name||'partage').slice(0,200),type:String(meta.type||''),blob:new Blob([pt.slice(4+n)],{type:String(meta.type||'')})}}
+async function inboxStats(){try{const c=await caches.open(INB);let s=0,cl=0;for(const k of await c.keys()){const r=await c.match(k);if(!r)continue;r.headers.get('X-Seal')?s++:cl++}return{s,cl}}catch(e){return{s:0,cl:0}}}
+async function inboxItems(){try{const c=await caches.open(INB),out=[],priv=KEY?await inboxKey():null;
+  for(const k of await c.keys()){const r=await c.match(k);if(!r)continue;
+   if(r.headers.get('X-Seal')){if(!priv)continue;try{const o=await ouvrirScelle(r,priv);out.push({key:k.url,name:o.name,type:o.type,blob:o.blob})}catch(e){plog('inbox',e.message)}continue}
+   const b=await r.blob();out.push({key:k.url,name:decodeURIComponent(r.headers.get('X-Name')||'partage'),type:b.type||r.headers.get('Content-Type')||'',blob:b,clair:true})}
+  return out}catch(e){return[]}}
 async function inboxDel(k){try{await(await caches.open(INB)).delete(k)}catch(e){}}
-async function refreshInbox(){const el=$('#inb');if(!el)return;const L=await inboxItems();
+async function refreshInbox(){const el=$('#inb');if(!el)return;if(/partage=refus/.test(location.search)){history.replaceState(null,'',location.pathname);toast('Partage refusé : déverrouille Sous Clé une fois, puis repartage le fichier.',6500)}const L=await inboxItems();
  el.innerHTML=L.length?`<div class="card am"><b>${L.length} fichier(s) reçu(s)</b><br><span class=mu>Envoyés vers Sous Clé depuis une autre appli.</span><div class=row><button class="pri sm" data-a=inbox>Les traiter</button></div></div>`:'';
  if(L.length&&/[?&]partage/.test(location.search)){history.replaceState(null,'',location.pathname);traiterFichiers(L)}}
 async function traiterFichiers(L){for(const it of L){const m=document.createElement('div');m.className='modal';const iu=it.type.startsWith('image/')?URL.createObjectURL(it.blob):'';m.innerHTML='<div class=sheet><p class=mu id=pg>Lecture de « '+esc(it.name)+' »…</p>'+(iu?'<div class=scanbox><img class=prev alt="" src="'+iu+'"><div class=scan-overlay></div></div>':'')+'</div>';document.body.append(m);
@@ -377,6 +462,17 @@ function propose(it,T,err){return new Promise(async res=>{const R=await recuMod(
  document.body.append(m)})}
 
 /* ---- IA locale (Réglages) ---- */
+async function secPanel(){const el=$('#secp');if(!el)return;const L=[],ok=(t,d)=>L.push(['✅',t,d]),no=(t,d)=>L.push(['⚠️',t,d]);
+ try{if(CFG.mode==='pw')ok('Chiffrement des papiers','AES-256-GCM ; la clé vient de ton mot de passe et n\'est jamais enregistrée.');else no('Chiffrement des papiers','Aucun mot de passe : papiers lisibles par quiconque accède au navigateur. Active un mot de passe.');
+ const it=CFG.it||310000;(it>=600000?ok:no)('Résistance au « devinage »','PBKDF2-SHA256, '+it.toLocaleString('fr-FR')+' itérations.'+(it<3000000?' Renforçable (bouton ci-dessous).':'')+' La force du mot de passe reste le facteur décisif : une phrase de 7 mots tirés au hasard ou un mot de passe généré.');
+ (CFG.inbox?ok:no)('Fichiers partagés vers Sous Clé',CFG.inbox?'Chiffrés dès leur arrivée (clé publique ; seul ton mot de passe ouvre la clé privée).':'Pas encore activé : déverrouille l\'appli une fois.');
+ const st=await inboxStats();if(st.cl)no('Dossier de réception','⚠ '+st.cl+' fichier(s) partagé(s) encore en clair (anciens). Importe-les ou supprime-les.');
+ const m=CFG.lockMin!=null?+CFG.lockMin:15;(m>0&&m<=60?ok:no)('Verrouillage automatique',m?'après '+m+' min':'seulement quand tu fermes l\'appli');
+ const pe=navigator.storage&&navigator.storage.persisted?await navigator.storage.persisted():false;(pe?ok:no)('Stockage protégé contre l\'effacement automatique',pe?'accordé.':'non accordé : le navigateur pourrait le vider en cas de manque de place. Fais des sauvegardes.');
+ const h=JSON.parse(localStorage.getItem('packs-h')||'{}');no('Modules téléchargés (photos, IA)',Object.keys(h).length?'Empreintes enregistrées : une modification après coup serait détectée. Le fichier d\'origine vient d\'un hébergeur public ; pour une confiance maximale, héberge-les avec l\'appli.':'Aucune empreinte (modules non installés ou installés avant cette version).');
+ const lbs=localStorage.getItem('lb'),lb=lbs?new Date(lbs).getTime():0,j=lb&&isFinite(lb)?Math.max(0,Math.round((Date.now()-lb)/864e5)):null;(j!==null&&j<=30?ok:no)('Dernière sauvegarde',j===null?'jamais : fais-en une avant d\'entrer de vraies données.':'il y a '+j+' jour(s).');
+ ok('Journal d\'erreurs','Chiffres masqués, 40 lignes maximum, jamais envoyé sans toi.');
+ el.innerHTML=L.map(x=>'<div class=card><b>'+x[0]+' '+esc(x[1])+'</b><br><span class=mu>'+esc(x[2])+'</span></div>').join('')}catch(e){el.textContent='Contrôle impossible : '+e.message}}
 async function iaPanel(){const el=$('#iap');if(!el)return;let I=null;try{I=await iaMod()}catch(e){}
  const P=await import('./packs.js'),o=await P.dispo('ocr');
  let h=o?`<div class="card ok"><b>Lecture des photos et scans : installée</b><label class=chk><input type=checkbox data-pk=ocr checked> Installée (décoche pour désinstaller, ~20 Mo)</label></div>`:`<div class="card am"><b>Lecture des photos et scans</b><br><span class=mu>Pas installée : les photos de tickets sont à saisir à la main. Téléchargement unique, environ 20 Mo.</span><div class=row><button class=pri data-a=pkinst>Installer la lecture des photos</button></div><p class=mu id=pkt></p></div>`;
@@ -477,11 +573,14 @@ function aides(b){const imp=DB.filter(x=>x.kind==='d'&&x.cat==='Impôts'&&+x.rfr
  if(!imp)return '<p class=mu>Ajoute ton avis d\'impôt (Papiers, catégorie Impôts) avec ton revenu fiscal de référence : l\'appli te dit si tu peux ouvrir un LEP.</p>';
  const parts=Math.max(1,parseFloat(String(b.parts||1).replace(',','.'))||1),seuil=23028+Math.round((parts-1)*2)*6149,rfr=+imp.rfr,ok=rfr<=seuil;
  return `<div class="card ${ok?'ok':''}"><b>Livret d'épargne populaire (LEP)</b><br><span class=mu>Revenu fiscal de référence : ${eur(rfr)} · ${parts} part(s) · plafond 2026 en métropole : ${eur(seuil)}.<br>${ok?'Tu es sous le plafond : tu peux probablement ouvrir un LEP (versements jusqu\'à 10 000 €, intérêts sans impôt, taux fixé par l\'État). Compare avec ton livret actuel.':'Tu es au-dessus du plafond : pas de LEP avec ce revenu.'}</span><label>Nombre de parts fiscales (1, 1,5, 2…)<input type=number step=.5 min=1 inputmode=decimal data-b=parts value="${esc(b.parts||1)}"></label><p class=mu>Information indicative (barème 2026, métropole ; la banque contrôle ton revenu de référence récent). Vérifie sur service-public.gouv.fr. Chèque énergie : l'administration calcule l'éligibilité, teste le simulateur officiel.</p></div>`}
-function bView(){const{b,paies,auto,pers}=bData(),sans=DB.filter(x=>x.kind==='d'&&x.cat==='Fiche de paie'&&!(+x.net>0)).length,vieux=paies.length&&dd(paies[0])&&days(dd(paies[0]))<-120,prim=paies.slice(0,3).some(x=>/13e|13ème|13eme|participation|intéressement|prime/i.test(x.extra||'')),C=DB.filter(x=>x.kind==='c'),E=DB.filter(x=>x.kind==='env'),y=paies.filter(x=>dd(x)>=addM(today(),-12)),cum=y.reduce((s,x)=>s+ +x.net,0);
- return `<h2>Revenus</h2><div class=card><span class=mu>${paies.length?`${pers.length>1?'Revenu du foyer d\'après les dernières fiches de paie : <b>'+eur(auto)+'</b> par mois ('+pers.map(x=>esc(x.p)+' '+eur(x.avg)).join(' + ')+').':'D\'après tes '+Math.min(3,paies.length)+' dernière(s) fiche(s) de paie : <b>'+eur(auto)+'</b> par mois.'}<br>12 derniers mois : <b>${eur(cum)}</b> net sur ${y.length} fiche(s)${y.length<12?' (il en manque pour couvrir 12 mois)':''}.${vieux?'<br><b>La plus récente date de '+mlab(dd(paies[0]).slice(0,7))+' : ajoute tes derniers mois.</b>':''}${prim?'<br><span class=mu>Une de ces fiches contient un 13e mois, une prime ou une participation : elle fait monter la moyenne. Pour un chiffre prudent, saisis ton revenu mensuel habituel ci-dessous.</span>':''}`:'Ajoute tes fiches de paie dans Papiers (catégorie « Fiche de paie ») pour calculer ton revenu automatiquement.'}${sans?'<br><b>'+sans+' fiche(s) de paie sans montant net, ignorée(s) du calcul</b> : touche « Relire » ou « Modifier » sur la fiche.':''}</span><label>Revenu mensuel net à utiliser (vide = calcul automatique)<input type=number step=any inputmode=decimal data-b=rev value="${esc(b.rev)}"></label></div>
+function bView(){const{b,paies,pers}=bData(),C=DB.filter(x=>x.kind==='c'),E=DB.filter(x=>x.kind==='env'),sans=DB.filter(x=>x.kind==='d'&&x.cat==='Fiche de paie'&&!(+x.net>0)).length,
+ vieux=paies.length&&dd(paies[0])&&days(dd(paies[0]))<-120,y=paies.filter(x=>dd(x)>=addM(today(),-12)),cum=y.reduce((s,x)=>s+ +x.net,0),REP=chargesRep(),DEP=depenses();CH_REP=REP;
+ return `<h2>Revenus</h2><div class=card><span class=mu>${revHtml(pers,paies,y,cum,vieux,sans)}</span><label>Revenu mensuel net à utiliser (vide = calcul automatique)<input type=number step=any inputmode=decimal data-b=rev value="${esc(b.rev)}"></label></div>
  <h2>Reste à vivre</h2><div id=br>${bResult()}</div>
  <h2>Enveloppes (projets)</h2>${E.length?E.map(envCard).join(''):'<p class=mu>Noël, vacances, anniversaires, travaux… mets un peu de côté chaque mois.</p>'}<div class=row><button class=pri data-a=add data-k=env>+ Créer une enveloppe</button></div>
- <h2>Charges mensuelles</h2>${prelev()}${C.length?C.map(x=>`<div class="card${pop(x)}"><b>${esc(x.nom)}</b> <span class=mu>${esc(x.cat)}${x.jour?' · prélevé le '+esc(x.jour):''}</span><div class=pr><span>Par mois</span><b>${eur(+x.m)}</b></div>${actions(x)}</div>`).join(''):'<p class=mu>Ajoute tes charges : loyer, assurances, abonnements, crédits…</p>'}<div class=row><button class=pri data-a=add data-k=c>+ Ajouter une charge</button></div>
+ <h2>Charges mensuelles</h2>${prelev()}${C.length?C.map(x=>`<div class="card${pop(x)}"><b>${esc(x.nom)}</b> <span class=mu>${esc(x.cat)}${x.jour?' · prélevé le '+esc(x.jour):''}${x.rep?' · repérée dans tes papiers':''}</span><div class=pr><span>Par mois</span><b>${eur(+x.m)}</b></div>${actions(x)}</div>`).join(''):'<p class=mu>Ajoute tes charges : loyer, assurances, abonnements, crédits…</p>'}<div class=row><button class=pri data-a=add data-k=c>+ Ajouter une charge</button></div>
+ ${REP.length?'<h2>Repérées dans tes papiers</h2><p class=mu>Ces charges apparaissent dans tes documents mais pas encore dans ton budget. Rien n\'est ajouté sans ton accord.</p>'+REP.map(x=>`<div class=card><b>${esc(x.nom)}</b> <span class=mu>${eur(x.m)} par mois · ${esc(x.src)}</span><div class=row><button class="sm pri" data-a=addch data-id="${esc(x.id)}">+ Ajouter</button><button class="sm ghost" data-a=ignch data-id="${esc(x.id)}">Ignorer</button></div></div>`).join(''):''}
+ <h2>Dépenses repérées</h2>${DEP.n?`<div class=card><span class=mu>12 derniers mois : <b>${eur(DEP.total)}</b> sur ${DEP.n} ticket(s) ou facture(s), soit ${eur(DEP.total/12)} par mois en moyenne. Seuls les documents que tu as ajoutés sont comptés.</span>${DEP.top.map(x=>`<div class=pr><span>${esc(x.nom)}</span><b>${eur(x.s)}</b></div><div class=pbar><div data-w=${x.pct}></div></div>`).join('')}</div>`:'<p class=mu>Ajoute tes tickets et factures : l\'appli montre où part l\'argent (magasins, fournisseurs).</p>'}
  <h2>Droits et épargne</h2>${aides(b)}
  <h2>Ton projet de crédit</h2><div class=card><label>Mensualité envisagée (€/mois)<input type=number step=any inputmode=decimal data-b=projet value="${esc(b.projet)}"></label><label>Épargne disponible (€)<input type=number step=any inputmode=decimal data-b=epargne value="${esc(b.epargne)}"></label></div>`}
 async function proposeCharge(r){if(DB.some(x=>x.kind==='c'&&x.from===r.id))return;const m=(+r.prime/12).toFixed(2);
@@ -565,7 +664,8 @@ document.addEventListener('input',e=>{const t=e.target;if(t.id==='q'){q=t.value;
 document.addEventListener('change',async e=>{const t=e.target;
  if(t.id==='rcf'||t.id==='rcc'){const L=[...t.files];t.value='';if(L.length)traiterFichiers(L.map(f=>({name:f.name||'photo.jpg',type:f.type,blob:f})));return}
  if(t.name==='iam'){localStorage.setItem('iam',t.value);return}
- if(t.id==='moi'){CFG.moi=t.value.trim();await iput('meta','cfg',CFG);return}
+ if(t.id==='lkm'){CFG.lockMin=+t.value;await iput('meta','cfg',CFG);toast('Verrouillage automatique : '+t.options[t.selectedIndex].text);return}
+ if(t.id==='moi'){await setPref('moi',t.value.trim());return}
  if(t.dataset.ia==='keep'&&!t.checked){iaDesinstaller();return}
  if(t.dataset.pk&&!t.checked){if(confirm('Désinstaller la lecture des photos ?'))await(await import('./packs.js')).desinstaller('ocr');iaPanel();return}
  if(t.dataset.f){F[t.dataset.f]=t.value;F.n=30;$('#dl').innerHTML=dList();return}
@@ -577,8 +677,12 @@ document.addEventListener('change',async e=>{const t=e.target;
  if(t.id==='ct'){const h=house();h.text=t.value;await save(h)}
  if(t.id==='imf')importFile(t.files[0])});
 document.addEventListener('submit',async e=>{if(e.target.id==='ep'){e.preventDefault();const p=$('#np').value;if(p.length<12)return $('#er').textContent='12 caractères minimum.';await enablePw(p);render()}});
-setInterval(()=>{if(CFG&&CFG.mode==='pw'&&KEY&&Date.now()-last>3e5)lock()},15000);
-let hid=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)hid=Date.now();else if(hid&&CFG&&CFG.mode==='pw'&&KEY&&Date.now()-hid>6e4)lock()});
+/* verrouillage automatique réglable (Réglages → Protection). Quitter l'appli pour chercher une info ailleurs ne verrouille plus avant la fin du délai ;
+   un formulaire ouvert allonge le délai (30 min minimum). Fermer complètement l'appli verrouille toujours (la clé n'existe qu'en mémoire). */
+const delaiVerrou=()=>{const m=CFG&&CFG.lockMin!=null?+CFG.lockMin:15;if(!m)return Infinity;return(document.querySelector('.modal')?Math.max(m,30):m)*6e4};
+['pointerdown','touchstart','scroll','input','keydown'].forEach(ev=>document.addEventListener(ev,()=>{last=Date.now()},{passive:true,capture:true}));
+setInterval(()=>{if(CFG&&CFG.mode==='pw'&&KEY&&!document.hidden&&Date.now()-last>delaiVerrou())lock()},15000);
+let hid=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)hid=Date.now();else{if(hid&&CFG&&CFG.mode==='pw'&&KEY&&Date.now()-hid>delaiVerrou())lock();hid=0;last=Date.now()}});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 rapMod().then(R=>R.installer(APP_V,()=>toast('Un souci est survenu : Réglages → Préparer un rapport'))).catch(()=>{});
 (async()=>{db=await idb();CFG=await iget('meta','cfg');if(!CFG)return setup();if(CFG.mode==='none'){await load();return render()}lockScreen()})();

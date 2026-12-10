@@ -26,9 +26,17 @@ export async function installer(n,prog){const c=await caches.open(CACHE),F=PACKS
   if(done)ok++;else if(!opt){await desinstaller(n);throw new Error('Téléchargement impossible : '+dest.split('/').pop()+' ('+last+')')}
   prog&&prog(Math.round(++i/F.length*100),dest.split('/').pop())}
  const t=await fetch(U(key(n)));if(!t.ok){await desinstaller(n);throw new Error('Fichier enregistré mais illisible (HTTP '+t.status+'). Recharge la page et réessaie.')}
- return ok}
+ await empreintes(n);return ok}
+/* empreintes SHA-256 des fichiers à l'installation : permet de détecter qu'un module a été modifié APRÈS son téléchargement */
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''),pref=n=>U('vendor/'+(n==='ocr'?'ocr/':'wllama/'));
+async function empreintes(n){const c=await caches.open(CACHE),h=JSON.parse(localStorage.getItem('packs-h')||'{}');
+ for(const k of await c.keys())if(k.url.startsWith(pref(n))){const r=await c.match(k);if(r)h[k.url]=hex(await crypto.subtle.digest('SHA-256',await r.arrayBuffer()))}
+ localStorage.setItem('packs-h',JSON.stringify(h))}
+export async function verifier(){const c=await caches.open(CACHE),h=JSON.parse(localStorage.getItem('packs-h')||'{}'),bad=[];let n=0,inconnus=0;
+ for(const k of await c.keys()){if(!k.url.includes('/vendor/'))continue;const r=await c.match(k);if(!r)continue;const a=h[k.url];if(!a){inconnus++;continue}n++;if(hex(await crypto.subtle.digest('SHA-256',await r.arrayBuffer()))!==a)bad.push(k.url.split('/').pop())}
+ return{n,bad,inconnus}}
 export async function desinstaller(n){const c=await caches.open(CACHE),pre=U('vendor/'+(n==='ocr'?'ocr/':'wllama/'));
- for(const k of await c.keys())if(k.url.startsWith(pre))await c.delete(k)}
+ for(const k of await c.keys())if(k.url.startsWith(pre))await c.delete(k);try{const h=JSON.parse(localStorage.getItem('packs-h')||'{}');for(const k of Object.keys(h))if(k.startsWith(pre))delete h[k];localStorage.setItem('packs-h',JSON.stringify(h))}catch(e){}}
 
 /* Si le moteur réclame d'autres fichiers hébergés sur internet, on les télécharge aussi et on les range à côté :
    la sécurité de l'appli interdit de charger du code depuis un autre site. */

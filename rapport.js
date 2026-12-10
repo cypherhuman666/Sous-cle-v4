@@ -3,7 +3,7 @@
    (Partager / Copier / Enregistrer). Rien ne part tout seul. Par défaut les chiffres sont masqués (9) :
    on garde la forme du document (libellés, colonnes), pas les montants ni les numéros. */
 const K='sc-log',MAX=40,cut=(s,n)=>String(s==null?'':s).slice(0,n);
-export function log(type,msg,ctx){try{const L=JSON.parse(localStorage.getItem(K)||'[]');L.push({t:new Date().toISOString(),type:cut(type,20),msg:cut(msg&&msg.message?msg.message:msg,300),ctx:cut(ctx,200)});localStorage.setItem(K,JSON.stringify(L.slice(-MAX)))}catch(e){}}
+export function log(type,msg,ctx){try{const L=JSON.parse(localStorage.getItem(K)||'[]');L.push({t:new Date().toISOString(),type:cut(type,20),msg:masque(cut(msg&&msg.message?msg.message:msg,160)),ctx:masque(cut(ctx,100))});localStorage.setItem(K,JSON.stringify(L.slice(-MAX)))}catch(e){}}
 export const logs=()=>{try{return JSON.parse(localStorage.getItem(K)||'[]')}catch(e){return[]}};
 export const vider=()=>{try{localStorage.removeItem(K)}catch(e){}};
 export const masque=t=>String(t).replace(/\d/g,'9');

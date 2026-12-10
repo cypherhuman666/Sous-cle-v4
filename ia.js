@@ -135,3 +135,6 @@ export async function lireDoc(texte,{cat='',champs=[],resume=false,onEtat,onPart
  const out=await demander([{role:'system',content:sys},{role:'user',content:ctx}],260,{onEtat,arret,onTexte:onPartiel?cur=>{const r=verifier(partiel(cur),t,champs);onPartiel(r.ok,cur.length)}:null});
  const js=extraireJSON(out);if(!js)throw new Error('Réponse de l\'IA illisible');
  const r=verifier(js,t,champs);return{...r,brut:out}}
+
+/* à appeler au verrouillage : vide la mémoire de contexte du modèle (elle contient le dernier document lu) */
+export async function oublier(){try{if(wl&&wl.kvClear)await wl.kvClear()}catch(e){}}

@@ -63,3 +63,22 @@ MIT. Lecture des PDF : [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0).
 - Budget : une fiche par personne et par mois ; revenu du foyer = somme des moyennes de chaque personne, détail affiché.
 - Assurances : nouveau champ « Qui est couvert / garanties » (mutuelle d'entreprise, contrat famille…).
 - Lecture IA : bouton « Arrêter l'IA » si elle traîne.
+
+## Version 4.7.0
+- Verrouillage automatique réglable (Réglages → Protection : 5 min à 4 h, ou seulement à la fermeture ; 15 min par défaut). Quitter l'appli pour chercher une info ailleurs ne verrouille plus avant la fin du délai ; un formulaire ouvert allonge le délai (30 min minimum). Toute action (toucher, défiler, saisir) relance le compteur.
+- Tickets de garantie : l'IA complète en arrière-plan l'objet, le magasin, le prix et la date quand les règles ne les trouvent pas (même mécanisme que la paie : progression, remplissage en direct, enregistrement possible pendant la lecture).
+- Lecture des tickets : montants avec séparateur de milliers (« 1 299,00 »), dates en toutes lettres et ISO, « Total (3 articles) », « chez <magasin> », total utilisé comme prix quand aucune ligne article n'est lisible.
+
+## Version 4.8.0 — sécurité
+- Fichiers partagés vers l'appli : chiffrés dès leur arrivée (ECDH P-256 + AES-256-GCM) au lieu d'être rangés en clair ; refus des dépôts venant d'un autre site ; limites de taille.
+- Préférences (mode familial, prénom) chiffrées ; journal d'erreurs sans chiffres.
+- Mot de passe : indicateur de force, générateur (≈ 99 bits), bouton « Renforcer » (3 000 000 itérations).
+- Verrouillage : vide aussi les préférences et la mémoire de l'IA, et arrête les lectures en cours.
+- Contrôle de sécurité (Réglages) + empreintes SHA-256 des modules téléchargés. Voir SECURITE.md.
+
+## Version 4.9.0 — budget
+- Revenu habituel = médiane des 6 dernières fiches, par personne (un 13e mois ne fausse plus le résultat). « D'où vient ce chiffre ? » détaille les mois utilisés.
+- Alertes : mois sans fiche, dernière fiche très différente du revenu habituel (avec les primes qu'elle mentionne).
+- « Repérées dans tes papiers » : primes d'assurance ÷ 12, loyer, abonnements détectés (factures régulières d'un même fournisseur) — à ajouter ou ignorer, jamais ajoutés sans accord.
+- « Dépenses repérées » : tickets et factures des 12 derniers mois par magasin / fournisseur (un ticket classé facture et garantie n'est compté qu'une fois).
+- Le reste à vivre affiche ses sources.
